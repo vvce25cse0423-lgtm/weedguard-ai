@@ -1815,7 +1815,51 @@ class _AskWeedGuardChatScreenState extends ConsumerState<AskWeedGuardChatScreen>
                         ),
                       ),
 
-                    // 10. Bottom Pill Input Bar: Active interactive elements (No green boundary)
+                    // 10. Voice Chat Tooltip floating badge hitbox (when keyboard closed)
+                    if (!isKeyboardOpen)
+                      Positioned(
+                        left: w * (318 / 512),
+                        top: h * (818 / 1024),
+                        width: w * (142 / 512),
+                        height: h * (48 / 1024),
+                        child: Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(16),
+                            splashColor: const Color(0xFF84E865).withValues(alpha: 0.25),
+                            highlightColor: const Color(0xFF84E865).withValues(alpha: 0.12),
+                            onTap: () {
+                              HapticFeedback.lightImpact();
+                              _triggerVoiceInput();
+                            },
+                            child: const SizedBox.expand(),
+                          ),
+                        ),
+                      ),
+
+                    // 11. Voice Chat button upper crown & glow hitbox (y ~ 875..916, x ~ 355..425)
+                    if (!isKeyboardOpen)
+                      Positioned(
+                        left: w * (355 / 512),
+                        top: h * (875 / 1024),
+                        width: w * (68 / 512),
+                        height: h * (42 / 1024),
+                        child: Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(20),
+                            splashColor: const Color(0xFF84E865).withValues(alpha: 0.25),
+                            highlightColor: const Color(0xFF84E865).withValues(alpha: 0.12),
+                            onTap: () {
+                              HapticFeedback.lightImpact();
+                              _triggerVoiceInput();
+                            },
+                            child: const SizedBox.expand(),
+                          ),
+                        ),
+                      ),
+
+                    // 12. Bottom Pill Input Bar: Active interactive elements (No green boundary)
                     AnimatedPositioned(
                       duration: const Duration(milliseconds: 180),
                       curve: Curves.easeOutCubic,
@@ -1897,7 +1941,7 @@ class _AskWeedGuardChatScreenState extends ConsumerState<AskWeedGuardChatScreen>
 
                             // Mic button
                             SizedBox(
-                              width: w * (50 / 512),
+                              width: w * (56 / 512),
                               height: double.infinity,
                               child: Material(
                                 color: Colors.transparent,
@@ -1913,9 +1957,53 @@ class _AskWeedGuardChatScreenState extends ConsumerState<AskWeedGuardChatScreen>
                               ),
                             ),
 
+                            // Voice Chat button (crown + glowing green ring + waveform)
+                            SizedBox(
+                              width: w * (66 / 512),
+                              height: double.infinity,
+                              child: Material(
+                                color: Colors.transparent,
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(24),
+                                  onTap: () {
+                                    HapticFeedback.lightImpact();
+                                    _triggerVoiceInput();
+                                  },
+                                  child: Center(
+                                    child: isKeyboardOpen
+                                        ? Container(
+                                            width: 34,
+                                            height: 34,
+                                            decoration: BoxDecoration(
+                                              shape: BoxShape.circle,
+                                              color: const Color(0xFF153F00),
+                                              border: Border.all(
+                                                color: const Color(0xFF84E865),
+                                                width: 1.8,
+                                              ),
+                                              boxShadow: [
+                                                BoxShadow(
+                                                  color: const Color(0xFF84E865).withValues(alpha: 0.35),
+                                                  blurRadius: 6,
+                                                  spreadRadius: 1,
+                                                ),
+                                              ],
+                                            ),
+                                            child: const Icon(
+                                              Icons.graphic_eq_rounded,
+                                              color: Color(0xFF84E865),
+                                              size: 18,
+                                            ),
+                                          )
+                                        : const SizedBox.expand(),
+                                  ),
+                                ),
+                              ),
+                            ),
+
                             // Send button (green circle)
                             SizedBox(
-                              width: w * (58 / 512),
+                              width: w * (64 / 512),
                               height: double.infinity,
                               child: Material(
                                 color: Colors.transparent,
@@ -2755,10 +2843,33 @@ class _AskWeedGuardChatScreenState extends ConsumerState<AskWeedGuardChatScreen>
               ),
             ),
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: 4),
           IconButton(
             icon: const Icon(Icons.mic_rounded, color: Color(0xFF1B4332)),
             onPressed: _triggerVoiceInput,
+          ),
+          const SizedBox(width: 2),
+          IconButton(
+            tooltip: 'Voice Chat',
+            icon: Container(
+              padding: const EdgeInsets.all(5),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: const Color(0xFF153F00),
+                border: Border.all(color: const Color(0xFF84E865), width: 1.5),
+                boxShadow: [
+                  BoxShadow(
+                    color: const Color(0xFF84E865).withValues(alpha: 0.35),
+                    blurRadius: 4,
+                  ),
+                ],
+              ),
+              child: const Icon(Icons.graphic_eq_rounded, color: Color(0xFF84E865), size: 16),
+            ),
+            onPressed: () {
+              HapticFeedback.lightImpact();
+              _triggerVoiceInput();
+            },
           ),
           const SizedBox(width: 4),
           GestureDetector(
