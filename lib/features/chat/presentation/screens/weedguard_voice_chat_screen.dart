@@ -336,6 +336,7 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
         userMessage: query,
         languageCode: _activeLanguageCode,
         isFirstMessage: isFirstMessage,
+        isVoiceMode: true,
       );
 
       if (!mounted || _isDisposed) return;

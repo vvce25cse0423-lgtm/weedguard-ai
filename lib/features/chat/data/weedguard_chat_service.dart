@@ -290,6 +290,7 @@ $greetingInstruction
     required String userMessage,
     String languageCode = 'en',
     bool isFirstMessage = false,
+    bool isVoiceMode = false,
   }) async {
     final activeKey = await getEffectiveApiKey();
 
@@ -318,7 +319,15 @@ $greetingInstruction
 
     // Add current query with strict language enforcement and strict brevity requirement
     String apiUserPrompt = userMessage;
-    if (languageCode == 'kn') {
+    if (isVoiceMode) {
+      if (languageCode == 'kn') {
+        apiUserPrompt = '$userMessage\n\n[ಧ್ವನಿ ಸಂಭಾಷಣೆ ನಿಯಮ: ಕೇವಲ 1 ಅಥವಾ 2 ಚಿಕ್ಕ ವಾಕ್ಯಗಳಲ್ಲಿ (ಗರಿಷ್ಠ 25-35 ಪದಗಳು) ನೈಸರ್ಗಿಕವಾಗಿ ಉತ್ತರಿಸಿ. ಬುಲೆಟ್ ಪಾಯಿಂಟ್‌ಗಳು ಅಥವಾ ಮಾರ್ಕ್‌ಡೌನ್ ಬೇಡ.]';
+      } else if (languageCode == 'hi') {
+        apiUserPrompt = '$userMessage\n\n[वॉइस चैट नियम: केवल 1 या 2 छोटे, स्पष्ट वाक्यों (अधिकतम 25-35 शब्द) में सीधे बोलकर उत्तर दें। कोई बुलेट पॉइंट या लंबा विवरण न दें।]';
+      } else {
+        apiUserPrompt = '$userMessage\n\n[VOICE CHAT RULE: Reply in 1 to 2 very short, natural spoken sentences (25-35 words max). No bullet headings, no markdown, no long explanations.]';
+      }
+    } else if (languageCode == 'kn') {
       apiUserPrompt = '$userMessage\n\n[ಕಡ್ಡಾಯ ನಿಯಮ: ಕೇವಲ 50-75 ಪದಗಳಲ್ಲಿ ಅತ್ಯಂತ ಸಂಕ್ಷಿಪ್ತವಾಗಿ ಉತ್ತರಿಸಿ. ದೀರ್ಘ ವಿವರಣೆ ನೀಡಬೇಡಿ. ನೇರ ಉತ್ತರ ಮತ್ತು 2-3 ಬುಲೆಟ್ ಪಾಯಿಂಟ್ಸ್ ಮಾತ್ರ.]';
     } else if (languageCode == 'hi') {
       apiUserPrompt = '$userMessage\n\n[अनिवार्य नियम: केवल 50-75 शब्दों में अत्यंत संक्षिप्त उत्तर दें। कोई लंबा विवरण न दें। केवल 1 सीधा उत्तर और 2-3 मुख्य बिंदु दें।]';
@@ -333,6 +342,7 @@ $greetingInstruction
     final responseText = await _queryCloudModels(
       messages,
       activeKey,
+      maxTokens: isVoiceMode ? 110 : 280,
       postProcess: (raw) => cleanAiResponse(
         raw,
         isFirstMessage: isFirstMessage,
@@ -394,6 +404,7 @@ Translate the following agronomy response 100% into natural, clear $targetLang s
   static Future<String> _queryCloudModels(
     List<Map<String, String>> messages,
     String activeKey, {
+    int maxTokens = 280,
     String Function(String raw)? postProcess,
   }) async {
     String groqKey = _envGroqKey.isNotEmpty ? _envGroqKey : _defaultGroqKey;
@@ -414,7 +425,7 @@ Translate the following agronomy response 100% into natural, clear $targetLang s
           'model': model,
           'messages': messages,
           'temperature': 0.2,
-          'max_tokens': 280,
+          'max_tokens': maxTokens,
         };
         if (_isReasoningModel(model)) {
           payload['reasoning_format'] = 'hidden';
