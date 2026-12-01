@@ -51,6 +51,7 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
   String _recognizedText = '';
   String _aiResponseText = '';
   String? _errorText;
+  String? _ttsStatus;
   Timer? _silenceTimer;
   Timer? _restartTimer;
 
@@ -101,6 +102,14 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
         if (!mounted || _isDisposed) return;
         setState(() {
           _phase = _VoiceChatPhase.idle;
+          _ttsStatus = null;
+        });
+      };
+
+      _tts.onStatusChanged = (status) {
+        if (!mounted || _isDisposed) return;
+        setState(() {
+          _ttsStatus = status;
         });
       };
     } catch (_) {}
@@ -641,6 +650,35 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
             color: Color(0xFFB71C1C),
           ),
         ),
+      );
+    }
+
+    if (_ttsStatus != null) {
+      return Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Text(
+            _ttsStatus!,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w800,
+              color: Color(0xFF153F00),
+            ),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'First-time voice setup (cached offline after)',
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+              color: Color(0xFF4C6846),
+            ),
+            textAlign: TextAlign.center,
+          ),
+        ],
       );
     }
 

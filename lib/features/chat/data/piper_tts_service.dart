@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:ffi' as ffi;
 import 'dart:io';
+import 'dart:isolate';
 import 'package:archive/archive.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
@@ -11,7 +12,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa_onnx;
 
 /// On-demand Piper Neural TTS service backed by [sherpa_onnx] and [AudioPlayer],
-/// with automatic [FlutterTts] fallback while models download or if offline.
+/// with automatic [FlutterTts] fallback ONLY if model download/loading fails.
 ///
 /// Voice mapping:
 /// - `en`: `en_US-lessac-medium`
@@ -22,7 +23,7 @@ class PiperTtsService {
   final FlutterTts _fallbackTts = FlutterTts();
 
   final Map<String, sherpa_onnx.OfflineTts> _loadedEngines = {};
-  final Set<String> _downloadingLangs = {};
+  final Map<String, Future<bool>> _inFlightLoads = {};
   final Set<String> _failedLangs = {};
 
   bool _bindingsInitialized = false;
@@ -31,6 +32,7 @@ class PiperTtsService {
 
   VoidCallback? onComplete;
   VoidCallback? onError;
+  void Function(String? statusMessage)? onStatusChanged;
 
   static const Map<String, _PiperVoiceSpec> _voiceSpecs = {
     'en': _PiperVoiceSpec(
@@ -101,15 +103,16 @@ class PiperTtsService {
   void prewarm(String languageCode) {
     final lang = _normalizeLang(languageCode);
     if (_loadedEngines.containsKey(lang) ||
-        _downloadingLangs.contains(lang) ||
+        _inFlightLoads.containsKey(lang) ||
         _failedLangs.contains(lang)) {
       return;
     }
     unawaited(_ensureModelReady(lang));
   }
 
-  /// Speaks [text] using the Piper neural voice for [languageCode] if ready,
-  /// otherwise starts background download and speaks immediately via [FlutterTts].
+  /// Speaks [text] using the Piper neural voice for [languageCode].
+  /// Awaits the model download/initialization if not yet cached, and falls back
+  /// to [FlutterTts] only if the Piper model fails to download or initialize.
   Future<void> speak(String text, {required String languageCode}) async {
     if (_isDisposed) return;
     final cleanText = _cleanForSpeech(text);
@@ -120,39 +123,37 @@ class PiperTtsService {
 
     await stop();
     final lang = _normalizeLang(languageCode);
+    final spec = _voiceSpecs[lang];
 
-    // 1. Try Piper TTS if bindings are ready and model isn't permanently failed
     if (_bindingsInitialized && !_failedLangs.contains(lang)) {
-      var engine = _loadedEngines[lang];
-      if (engine == null) {
-        final cached = await _isModelCachedOnDisk(lang);
-        if (cached) {
-          engine = await _loadEngineFromDisk(lang);
-        } else {
-          // Download in background for next turns, use FlutterTts immediately this turn
-          prewarm(lang);
+      if (!_loadedEngines.containsKey(lang)) {
+        final isCached = await _isModelCachedOnDisk(lang);
+        if (!isCached && spec != null) {
+          onStatusChanged?.call('Downloading ${spec.voiceId}...');
         }
+        await _ensureModelReady(lang);
+        onStatusChanged?.call(null);
       }
 
+      final engine = _loadedEngines[lang];
       if (engine != null && !_isDisposed) {
         try {
           final dir = await getTemporaryDirectory();
-          final wavPath = '${dir.path}/weedguard_tts_${DateTime.now().millisecondsSinceEpoch}.wav';
+          final wavPath =
+              '${dir.path}/weedguard_tts_${DateTime.now().millisecondsSinceEpoch}.wav';
 
-          final generated = await Future<bool>(() {
-            final audio = engine!.generate(text: cleanText, sid: 0, speed: 1.0);
-            if (audio.samples.isEmpty || audio.sampleRate <= 0) {
-              return false;
-            }
-            return sherpa_onnx.writeWave(
-              filename: wavPath,
-              samples: audio.samples,
-              sampleRate: audio.sampleRate,
-            );
-          });
+          final audio = engine.generate(text: cleanText, sid: 0, speed: 1.0);
+          final generated = audio.samples.isNotEmpty &&
+              audio.sampleRate > 0 &&
+              sherpa_onnx.writeWave(
+                filename: wavPath,
+                samples: audio.samples,
+                sampleRate: audio.sampleRate,
+              );
 
           if (generated && !_isDisposed) {
             _isUsingFallback = false;
+            debugPrint('[PiperTTS] Playing ${spec?.voiceId ?? lang} via AudioPlayer.');
             await _audioPlayer.play(DeviceFileSource(wavPath));
             return;
           }
@@ -163,7 +164,7 @@ class PiperTtsService {
       }
     }
 
-    // 2. Fallback to device FlutterTts
+    // Fallback only if Piper model failed to download or load
     await _speakWithFallback(cleanText, lang);
   }
 
@@ -171,6 +172,7 @@ class PiperTtsService {
     if (_isDisposed) return;
     try {
       _isUsingFallback = true;
+      debugPrint('[PiperTTS] Using device FlutterTts fallback for "$lang".');
       if (lang == 'kn') {
         await _fallbackTts.setLanguage('kn-IN');
       } else if (lang == 'hi') {
@@ -244,26 +246,37 @@ class PiperTtsService {
     return await onnxFile.exists() && await tokensFile.exists();
   }
 
-  Future<void> _ensureModelReady(String lang) async {
-    if (_downloadingLangs.contains(lang) || _loadedEngines.containsKey(lang)) return;
-    _downloadingLangs.add(lang);
+  Future<bool> _ensureModelReady(String lang) {
+    if (_loadedEngines.containsKey(lang)) return Future.value(true);
+    if (_failedLangs.contains(lang)) return Future.value(false);
+
+    final existing = _inFlightLoads[lang];
+    if (existing != null) return existing;
+
+    final future = _doEnsureModelReady(lang).whenComplete(() {
+      _inFlightLoads.remove(lang);
+    });
+    _inFlightLoads[lang] = future;
+    return future;
+  }
+
+  Future<bool> _doEnsureModelReady(String lang) async {
     try {
       final alreadyCached = await _isModelCachedOnDisk(lang);
       if (!alreadyCached) {
         final downloaded = await _downloadModel(lang);
         if (!downloaded) {
           _failedLangs.add(lang);
-          return;
+          return false;
         }
       }
-      if (!_isDisposed) {
-        await _loadEngineFromDisk(lang);
-      }
+      if (_isDisposed) return false;
+      final engine = await _loadEngineFromDisk(lang);
+      return engine != null;
     } catch (e) {
-      debugPrint('[PiperTTS] _ensureModelReady($lang) error: $e');
+      debugPrint('[PiperTTS] _doEnsureModelReady($lang) error: $e');
       _failedLangs.add(lang);
-    } finally {
-      _downloadingLangs.remove(lang);
+      return false;
     }
   }
 
@@ -282,9 +295,9 @@ class PiperTtsService {
       debugPrint('[PiperTTS] Downloading ${spec.voiceId} archive...');
       final resp = await http
           .get(Uri.parse(spec.archiveUrl))
-          .timeout(const Duration(minutes: 2));
+          .timeout(const Duration(minutes: 3));
       if (resp.statusCode == 200 && resp.bodyBytes.isNotEmpty) {
-        await _extractTarBz2(resp.bodyBytes, root.path);
+        await Isolate.run(() => _extractTarBz2Sync(resp.bodyBytes, root.path));
         if (await _isModelCachedOnDisk(lang)) {
           debugPrint('[PiperTTS] ${spec.voiceId} downloaded and extracted.');
           return true;
@@ -300,7 +313,7 @@ class PiperTtsService {
         debugPrint('[PiperTTS] Downloading ${spec.voiceId} from HuggingFace...');
         final onnxResp = await http
             .get(Uri.parse(spec.huggingFaceOnnxUrl!))
-            .timeout(const Duration(minutes: 2));
+            .timeout(const Duration(minutes: 3));
         final jsonResp = await http
             .get(Uri.parse(spec.huggingFaceJsonUrl!))
             .timeout(const Duration(seconds: 30));
@@ -310,7 +323,6 @@ class PiperTtsService {
           await File('${modelDir.path}/tokens.txt')
               .writeAsString(_buildTokensTxtFromPiperJson(jsonResp.body));
 
-          // Ensure shared espeak-ng-data exists (reuse from en/hi if present, or fetch en archive)
           final sharedEspeak = await _findOrFetchEspeakNgData(root);
           if (sharedEspeak != null) {
             return true;
@@ -324,17 +336,17 @@ class PiperTtsService {
     return false;
   }
 
-  Future<void> _extractTarBz2(Uint8List bytes, String targetRootPath) async {
+  static void _extractTarBz2Sync(Uint8List bytes, String targetRootPath) {
     final tarBytes = BZip2Decoder().decodeBytes(bytes);
     final archive = TarDecoder().decodeBytes(tarBytes);
     for (final file in archive) {
       final outPath = '$targetRootPath/${file.name}';
       if (file.isFile) {
         final outFile = File(outPath);
-        await outFile.parent.create(recursive: true);
-        await outFile.writeAsBytes(file.content as List<int>);
+        outFile.parent.createSync(recursive: true);
+        outFile.writeAsBytesSync(file.content as List<int>);
       } else {
-        await Directory(outPath).create(recursive: true);
+        Directory(outPath).createSync(recursive: true);
       }
     }
   }
@@ -359,14 +371,13 @@ class PiperTtsService {
         return candidate.path;
       }
     }
-    // Fetch English archive which bundles espeak-ng-data
     final enSpec = _voiceSpecs['en']!;
     try {
       final resp = await http
           .get(Uri.parse(enSpec.archiveUrl))
-          .timeout(const Duration(minutes: 2));
+          .timeout(const Duration(minutes: 3));
       if (resp.statusCode == 200) {
-        await _extractTarBz2(resp.bodyBytes, root.path);
+        await Isolate.run(() => _extractTarBz2Sync(resp.bodyBytes, root.path));
         final candidate = Directory('${root.path}/${enSpec.folderName}/espeak-ng-data');
         if (await candidate.exists()) return candidate.path;
       }
