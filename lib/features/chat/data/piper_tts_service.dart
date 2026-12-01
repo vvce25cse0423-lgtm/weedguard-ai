@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:ffi' as ffi;
 import 'dart:io';
 import 'dart:isolate';
-import 'package:archive/archive.dart';
+import 'package:archive/archive_io.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_tts/flutter_tts.dart';
@@ -13,6 +13,9 @@ import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa_onnx;
 
 /// On-demand Piper Neural TTS service backed by [sherpa_onnx] and [AudioPlayer],
 /// with automatic [FlutterTts] fallback ONLY if model download/loading fails.
+///
+/// Uses disk-streamed HTTP downloads and file-streamed `.tar.bz2` extraction
+/// inside a background Isolate to keep memory usage minimal on mobile devices.
 ///
 /// Voice mapping:
 /// - `en`: `en_US-lessac-medium`
@@ -280,46 +283,115 @@ class PiperTtsService {
     }
   }
 
+  Future<bool> _streamDownloadToFile(String url, String destPath, {String? voiceLabel}) async {
+    final client = http.Client();
+    IOSink? sink;
+    try {
+      final request = http.Request('GET', Uri.parse(url));
+      final response = await client.send(request).timeout(const Duration(minutes: 3));
+      if (response.statusCode != 200) {
+        return false;
+      }
+
+      final file = File(destPath);
+      await file.parent.create(recursive: true);
+      sink = file.openWrite();
+
+      final total = response.contentLength ?? 0;
+      int received = 0;
+      int lastReportedPct = -1;
+
+      await for (final chunk in response.stream) {
+        if (_isDisposed) {
+          await sink.close();
+          return false;
+        }
+        sink.add(chunk);
+        received += chunk.length;
+        if (total > 0 && voiceLabel != null) {
+          final pct = ((received * 100) ~/ total).clamp(0, 100);
+          if (pct >= lastReportedPct + 10 || pct == 100) {
+            lastReportedPct = pct;
+            onStatusChanged?.call('Downloading $voiceLabel ($pct%)...');
+          }
+        }
+      }
+
+      await sink.flush();
+      await sink.close();
+      sink = null;
+      return true;
+    } catch (e) {
+      debugPrint('[PiperTTS] Stream download failed ($url): $e');
+      try {
+        await sink?.close();
+      } catch (_) {}
+      try {
+        final f = File(destPath);
+        if (await f.exists()) await f.delete();
+      } catch (_) {}
+      return false;
+    } finally {
+      client.close();
+    }
+  }
+
   Future<bool> _downloadModel(String lang) async {
     final spec = _voiceSpecs[lang];
     if (spec == null) return false;
 
     final root = await _modelsRootDir();
+    final tempDir = await getTemporaryDirectory();
     final modelDir = Directory('${root.path}/${spec.folderName}');
     if (!await modelDir.exists()) {
       await modelDir.create(recursive: true);
     }
 
-    // 1. Try official sherpa-onnx tar.bz2 archive first
+    final bz2Path = '${tempDir.path}/${spec.folderName}.tar.bz2';
+    final tarPath = '${tempDir.path}/${spec.folderName}.tar';
+
+    // 1. Try official sherpa-onnx tar.bz2 archive using disk streaming (zero-OOM)
     try {
-      debugPrint('[PiperTTS] Downloading ${spec.voiceId} archive...');
-      final resp = await http
-          .get(Uri.parse(spec.archiveUrl))
-          .timeout(const Duration(minutes: 3));
-      if (resp.statusCode == 200 && resp.bodyBytes.isNotEmpty) {
-        await Isolate.run(() => _extractTarBz2Sync(resp.bodyBytes, root.path));
+      debugPrint('[PiperTTS] Streaming ${spec.voiceId} archive...');
+      final ok = await _streamDownloadToFile(
+        spec.archiveUrl,
+        bz2Path,
+        voiceLabel: spec.voiceId,
+      );
+      if (ok && !_isDisposed) {
+        onStatusChanged?.call('Extracting ${spec.voiceId}...');
+        await Isolate.run(() => _extractTarBz2FromDiskSync(bz2Path, tarPath, root.path));
         if (await _isModelCachedOnDisk(lang)) {
           debugPrint('[PiperTTS] ${spec.voiceId} downloaded and extracted.');
           return true;
         }
       }
     } catch (e) {
-      debugPrint('[PiperTTS] Archive download failed for ${spec.voiceId}: $e');
+      debugPrint('[PiperTTS] Archive download/extract failed for ${spec.voiceId}: $e');
+    } finally {
+      try {
+        final f1 = File(bz2Path);
+        if (await f1.exists()) await f1.delete();
+        final f2 = File(tarPath);
+        if (await f2.exists()) await f2.delete();
+      } catch (_) {}
     }
 
     // 2. Fallback for HuggingFace-hosted Piper voice (e.g., kn_IN-syspin_male-medium)
     if (spec.huggingFaceOnnxUrl != null && spec.huggingFaceJsonUrl != null) {
       try {
-        debugPrint('[PiperTTS] Downloading ${spec.voiceId} from HuggingFace...');
-        final onnxResp = await http
-            .get(Uri.parse(spec.huggingFaceOnnxUrl!))
-            .timeout(const Duration(minutes: 3));
+        debugPrint('[PiperTTS] Streaming ${spec.voiceId} from HuggingFace...');
+        final onnxPath = '${modelDir.path}/${spec.onnxFileName}';
+        final onnxOk = await _streamDownloadToFile(
+          spec.huggingFaceOnnxUrl!,
+          onnxPath,
+          voiceLabel: spec.voiceId,
+        );
         final jsonResp = await http
             .get(Uri.parse(spec.huggingFaceJsonUrl!))
             .timeout(const Duration(seconds: 30));
 
-        if (onnxResp.statusCode == 200 && jsonResp.statusCode == 200) {
-          await File('${modelDir.path}/${spec.onnxFileName}').writeAsBytes(onnxResp.bodyBytes);
+        if (onnxOk && jsonResp.statusCode == 200) {
           await File('${modelDir.path}/tokens.txt')
               .writeAsString(_buildTokensTxtFromPiperJson(jsonResp.body));
 
@@ -336,18 +408,25 @@ class PiperTtsService {
     return false;
   }
 
-  static void _extractTarBz2Sync(Uint8List bytes, String targetRootPath) {
-    final tarBytes = BZip2Decoder().decodeBytes(bytes);
-    final archive = TarDecoder().decodeBytes(tarBytes);
-    for (final file in archive) {
-      final outPath = '$targetRootPath/${file.name}';
-      if (file.isFile) {
-        final outFile = File(outPath);
-        outFile.parent.createSync(recursive: true);
-        outFile.writeAsBytesSync(file.content as List<int>);
-      } else {
-        Directory(outPath).createSync(recursive: true);
-      }
+  static void _extractTarBz2FromDiskSync(
+    String bz2Path,
+    String tarPath,
+    String targetRootPath,
+  ) {
+    final inputBz2 = InputFileStream(bz2Path);
+    final outputTar = OutputFileStream(tarPath);
+    try {
+      BZip2Decoder().decodeStream(inputBz2, outputTar);
+    } finally {
+      inputBz2.closeSync();
+      outputTar.closeSync();
+    }
+    final inputTar = InputFileStream(tarPath);
+    try {
+      final archive = TarDecoder().decodeStream(inputTar);
+      extractArchiveToDiskSync(archive, targetRootPath);
+    } finally {
+      inputTar.closeSync();
     }
   }
 
@@ -372,16 +451,25 @@ class PiperTtsService {
       }
     }
     final enSpec = _voiceSpecs['en']!;
+    final tempDir = await getTemporaryDirectory();
+    final bz2Path = '${tempDir.path}/${enSpec.folderName}_espeak.tar.bz2';
+    final tarPath = '${tempDir.path}/${enSpec.folderName}_espeak.tar';
     try {
-      final resp = await http
-          .get(Uri.parse(enSpec.archiveUrl))
-          .timeout(const Duration(minutes: 3));
-      if (resp.statusCode == 200) {
-        await Isolate.run(() => _extractTarBz2Sync(resp.bodyBytes, root.path));
+      final ok = await _streamDownloadToFile(enSpec.archiveUrl, bz2Path);
+      if (ok && !_isDisposed) {
+        await Isolate.run(() => _extractTarBz2FromDiskSync(bz2Path, tarPath, root.path));
         final candidate = Directory('${root.path}/${enSpec.folderName}/espeak-ng-data');
         if (await candidate.exists()) return candidate.path;
       }
-    } catch (_) {}
+    } catch (_) {
+    } finally {
+      try {
+        final f1 = File(bz2Path);
+        if (await f1.exists()) await f1.delete();
+        final f2 = File(tarPath);
+        if (await f2.exists()) await f2.delete();
+      } catch (_) {}
+    }
     return null;
   }
 
@@ -396,8 +484,16 @@ class PiperTtsService {
       final onnxPath = '${modelDir.path}/${spec.onnxFileName}';
       final tokensPath = '${modelDir.path}/tokens.txt';
       var dataDirPath = '${modelDir.path}/espeak-ng-data';
+
+      if (!await File(onnxPath).exists() || !await File(tokensPath).exists()) {
+        return null;
+      }
+
       if (!await Directory(dataDirPath).exists()) {
         dataDirPath = await _findOrFetchEspeakNgData(root) ?? '';
+      }
+      if (dataDirPath.isEmpty || !await Directory(dataDirPath).exists()) {
+        return null;
       }
 
       final config = sherpa_onnx.OfflineTtsConfig(
