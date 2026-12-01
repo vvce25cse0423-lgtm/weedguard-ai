@@ -251,7 +251,7 @@ class _AskWeedGuardChatScreenState extends ConsumerState<AskWeedGuardChatScreen>
           _messages.add(
             ChatMessage(
               id: 'err_${DateTime.now().millisecondsSinceEpoch}',
-              text: 'Unable to connect to AI assistant. Please check your network or try again.',
+              text: 'Unable to get a response from AI models (HTTP 200 OK not received). Please check your network or try again.',
               sender: MessageSender.ai,
               isError: true,
             ),
