@@ -2,9 +2,9 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_tts/flutter_tts.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
+import '../../data/piper_tts_service.dart';
 import '../../data/weedguard_chat_service.dart';
 import '../../models/chat_message_model.dart';
 
@@ -38,7 +38,7 @@ class WeedGuardVoiceChatScreen extends StatefulWidget {
 class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
     with SingleTickerProviderStateMixin {
   final stt.SpeechToText _speech = stt.SpeechToText();
-  final FlutterTts _tts = FlutterTts();
+  final PiperTtsService _tts = PiperTtsService();
   late AnimationController _waveController;
 
   late List<ChatMessage> _conversationHistory;
@@ -80,11 +80,10 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
 
   Future<void> _initTts() async {
     try {
-      await _tts.setSpeechRate(0.48);
-      await _tts.setVolume(1.0);
-      await _tts.setPitch(1.0);
+      await _tts.init();
+      _tts.prewarm(_activeLanguageCode);
 
-      _tts.setCompletionHandler(() {
+      _tts.onComplete = () {
         if (!mounted || _isDisposed) return;
         // Interactive loop: once AI finishes speaking, automatically listen for next user turn
         setState(() {
@@ -96,23 +95,14 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
             _startListening();
           }
         });
-      });
+      };
 
-      _tts.setErrorHandler((_) {
+      _tts.onError = () {
         if (!mounted || _isDisposed) return;
         setState(() {
           _phase = _VoiceChatPhase.idle;
         });
-      });
-
-      _tts.setCancelHandler(() {
-        if (!mounted || _isDisposed) return;
-        if (_phase == _VoiceChatPhase.speaking) {
-          setState(() {
-            _phase = _VoiceChatPhase.idle;
-          });
-        }
-      });
+      };
     } catch (_) {}
   }
 
@@ -125,9 +115,7 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
     try {
       _speech.stop();
     } catch (_) {}
-    try {
-      _tts.stop();
-    } catch (_) {}
+    _tts.dispose();
     super.dispose();
   }
 
@@ -367,33 +355,13 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
   Future<void> _speakResponse(String text) async {
     if (_isDisposed) return;
     try {
-      await _tts.stop();
       var lang = _activeLanguageCode;
       if (RegExp(r'[\u0C80-\u0CFF]').hasMatch(text)) {
         lang = 'kn';
       } else if (RegExp(r'[\u0900-\u097F]').hasMatch(text)) {
         lang = 'hi';
       }
-
-      if (lang == 'kn') {
-        await _tts.setLanguage('kn-IN');
-      } else if (lang == 'hi') {
-        await _tts.setLanguage('hi-IN');
-      } else {
-        await _tts.setLanguage('en-US');
-      }
-
-      final cleanForSpeech = text
-          .replaceAll('*', '')
-          .replaceAll('#', '')
-          .replaceAll('•', '')
-          .replaceAll('_', '')
-          .replaceAll(RegExp(r'\s+'), ' ')
-          .trim();
-
-      if (cleanForSpeech.isNotEmpty && !_isDisposed) {
-        await _tts.speak(cleanForSpeech);
-      }
+      await _tts.speak(text, languageCode: lang);
     } catch (_) {
       if (mounted && !_isDisposed) {
         setState(() => _phase = _VoiceChatPhase.idle);
