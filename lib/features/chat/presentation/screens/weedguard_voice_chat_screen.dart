@@ -2,9 +2,9 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_tts/flutter_tts.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
-import '../../data/piper_tts_service.dart';
 import '../../data/weedguard_chat_service.dart';
 import '../../models/chat_message_model.dart';
 
@@ -38,11 +38,12 @@ class WeedGuardVoiceChatScreen extends StatefulWidget {
 class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
     with SingleTickerProviderStateMixin {
   final stt.SpeechToText _speech = stt.SpeechToText();
-  final PiperTtsService _tts = PiperTtsService();
+  final FlutterTts _tts = FlutterTts();
   late AnimationController _waveController;
 
   late List<ChatMessage> _conversationHistory;
   late String _activeLanguageCode;
+  final Map<String, Map<String, String>> _selectedVoices = {};
 
   _VoiceChatPhase _phase = _VoiceChatPhase.idle;
   bool _isSpeechInitialized = false;
@@ -51,8 +52,6 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
   String _recognizedText = '';
   String _aiResponseText = '';
   String? _errorText;
-  String? _ttsStatus;
-  double? _ttsDownloadProgress;
   Timer? _silenceTimer;
   Timer? _restartTimer;
 
@@ -82,9 +81,11 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
 
   Future<void> _initTts() async {
     try {
-      await _tts.init();
+      await _tts.setSpeechRate(0.47);
+      await _tts.setVolume(1.0);
+      await _tts.setPitch(1.03);
 
-      _tts.onComplete = () {
+      _tts.setCompletionHandler(() {
         if (!mounted || _isDisposed) return;
         // Interactive loop: once AI finishes speaking, automatically listen for next user turn
         setState(() {
@@ -96,36 +97,81 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
             _startListening();
           }
         });
-      };
+      });
 
-      _tts.onError = () {
+      _tts.setErrorHandler((_) {
         if (!mounted || _isDisposed) return;
         setState(() {
           _phase = _VoiceChatPhase.idle;
-          _ttsStatus = null;
-          _ttsDownloadProgress = null;
         });
-      };
+      });
 
-      _tts.onStatusChanged = (status) {
+      _tts.setCancelHandler(() {
         if (!mounted || _isDisposed) return;
-        setState(() {
-          _ttsStatus = status;
-          if (status == null) {
-            _ttsDownloadProgress = null;
+        if (_phase == _VoiceChatPhase.speaking) {
+          setState(() {
+            _phase = _VoiceChatPhase.idle;
+          });
+        }
+      });
+
+      await _cacheNaturalVoices();
+    } catch (_) {}
+  }
+
+  /// Scans installed system TTS voices and picks the highest-quality
+  /// neural/network voice per language for a warmer, human-like sound.
+  Future<void> _cacheNaturalVoices() async {
+    try {
+      final rawVoices = await _tts.getVoices;
+      if (rawVoices is! List) return;
+
+      for (final lang in ['en', 'hi', 'kn']) {
+        Map<String, String>? bestVoice;
+        int bestScore = -1;
+
+        for (final item in rawVoices) {
+          if (item is! Map) continue;
+          final name = (item['name'] ?? '').toString();
+          final locale = (item['locale'] ?? '').toString();
+          if (name.isEmpty || locale.isEmpty) continue;
+
+          final lowerLocale = locale.toLowerCase();
+          final lowerName = name.toLowerCase();
+
+          final matchesLang = (lang == 'en' && lowerLocale.startsWith('en')) ||
+              (lang == 'hi' && lowerLocale.startsWith('hi')) ||
+              (lang == 'kn' && lowerLocale.startsWith('kn'));
+          if (!matchesLang) continue;
+
+          int score = 0;
+          if (lowerName.contains('network') ||
+              lowerName.contains('neural') ||
+              lowerName.contains('wavenet') ||
+              lowerName.contains('studio') ||
+              lowerName.contains('journey') ||
+              lowerName.contains('natural')) {
+            score += 100;
           }
-        });
-      };
+          if (lang == 'en' && (lowerLocale == 'en-in' || lowerLocale == 'en_in')) {
+            score += 20;
+          } else if (lang == 'en' && (lowerLocale == 'en-us' || lowerLocale == 'en_us')) {
+            score += 15;
+          }
+          if (lowerName.contains('local')) {
+            score += 5;
+          }
 
-      _tts.onDownloadProgress = (label, progress) {
-        if (!mounted || _isDisposed) return;
-        setState(() {
-          _ttsStatus = label;
-          _ttsDownloadProgress = progress;
-        });
-      };
+          if (score > bestScore) {
+            bestScore = score;
+            bestVoice = {'name': name, 'locale': locale};
+          }
+        }
 
-      _tts.prewarm(_activeLanguageCode);
+        if (bestVoice != null) {
+          _selectedVoices[lang] = bestVoice;
+        }
+      }
     } catch (_) {}
   }
 
@@ -138,7 +184,9 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
     try {
       _speech.stop();
     } catch (_) {}
-    _tts.dispose();
+    try {
+      _tts.stop();
+    } catch (_) {}
     super.dispose();
   }
 
@@ -378,13 +426,42 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
   Future<void> _speakResponse(String text) async {
     if (_isDisposed) return;
     try {
+      await _tts.stop();
       var lang = _activeLanguageCode;
       if (RegExp(r'[\u0C80-\u0CFF]').hasMatch(text)) {
         lang = 'kn';
       } else if (RegExp(r'[\u0900-\u097F]').hasMatch(text)) {
         lang = 'hi';
       }
-      await _tts.speak(text, languageCode: lang);
+
+      if (lang == 'kn') {
+        await _tts.setLanguage('kn-IN');
+      } else if (lang == 'hi') {
+        await _tts.setLanguage('hi-IN');
+      } else {
+        await _tts.setLanguage('en-IN');
+      }
+
+      final preferredVoice = _selectedVoices[lang];
+      if (preferredVoice != null) {
+        await _tts.setVoice(preferredVoice);
+      }
+
+      await _tts.setSpeechRate(0.47);
+      await _tts.setPitch(1.03);
+
+      final cleanForSpeech = text
+          .replaceAll('*', '')
+          .replaceAll('#', '')
+          .replaceAll('•', '')
+          .replaceAll('_', '')
+          .replaceAll('/', ', ')
+          .replaceAll(RegExp(r'\s+'), ' ')
+          .trim();
+
+      if (cleanForSpeech.isNotEmpty && !_isDisposed) {
+        await _tts.speak(cleanForSpeech);
+      }
     } catch (_) {
       if (mounted && !_isDisposed) {
         setState(() => _phase = _VoiceChatPhase.idle);
@@ -603,60 +680,6 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
                   ),
                 ),
 
-                // 7b. Live Voice Model Download Progress Banner (visible above Cancel button)
-                if (_ttsStatus != null)
-                  Positioned(
-                    left: w * (48 / 512),
-                    right: w * (48 / 512),
-                    top: h * (664 / 1024),
-                    child: IgnorePointer(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF153F00).withValues(alpha: 0.90),
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                            color: const Color(0xFF84E865).withValues(alpha: 0.65),
-                            width: 1.2,
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.16),
-                              blurRadius: 8,
-                              offset: const Offset(0, 3),
-                            ),
-                          ],
-                        ),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              _ttsStatus!,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(6),
-                              child: LinearProgressIndicator(
-                                value: _ttsDownloadProgress,
-                                minHeight: 5,
-                                backgroundColor: Colors.white24,
-                                valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF84E865)),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-
                 // 8. Cancel Pill Button interactive hitbox
                 Positioned(
                   left: w * (168 / 512),
@@ -718,48 +741,6 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
             color: Color(0xFFB71C1C),
           ),
         ),
-      );
-    }
-
-    if (_ttsStatus != null) {
-      return Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Text(
-            _ttsStatus!,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              fontSize: 13.5,
-              fontWeight: FontWeight.w800,
-              color: Color(0xFF153F00),
-            ),
-          ),
-          const SizedBox(height: 6),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(6),
-              child: LinearProgressIndicator(
-                value: _ttsDownloadProgress,
-                minHeight: 6,
-                backgroundColor: const Color(0xFFD2EBD0),
-                valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF199E1F)),
-              ),
-            ),
-          ),
-          const SizedBox(height: 4),
-          const Text(
-            'First-time voice setup (cached offline after)',
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              color: Color(0xFF4C6846),
-            ),
-            textAlign: TextAlign.center,
-          ),
-        ],
       );
     }
 
