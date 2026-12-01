@@ -111,6 +111,13 @@ Instead of applying uniform, wasteful chemical blanket sprays across whole field
 ### 📄 10. Agronomy PDF Report Generation
 - Generates downloadable and shareable PDF diagnostic reports containing image evidence, detected species, dosage recommendations, and safety precautions.
 
+### 🤖 11. Ask WeedGuard AI Chatbot & Interactive Voice Chat
+- **Multi-Model Cloud AI Cascade:** Queries a prioritized cloud AI model pipeline and delivers answers strictly upon receiving verified `HTTP 200 OK` responses, automatically falling back across models on capacity or network errors.
+- **Concise, Safety-First Guidance:** Enforces structured, farmer-friendly responses (50–80 words) with direct answers, key bullet points, and crop-specific herbicide safety rules.
+- **Interactive Voice Chat Mode:** Dedicated full-screen voice assistant with dual-sided animated waveforms that pulse in real time with both user speech (STT) and AI voice readout (TTS) for hands-free back-and-forth conversations.
+- **Automatic Spoken Language Detection:** Automatically detects **English**, **Kannada (ಕನ್ನಡ)**, and **Hindi (हिंदी)** from the user's voice without manual switching, responding and speaking back in the same language.
+- **Voice Recognition Sheet & Quick Actions:** Custom-themed voice input sheet with `#84E865` pitch-reactive waveform (resting when silent), quick-action cards (*Identify Weed*, *Removal Method*, *Safe Herbicides*, *Farming Tips*), chat history, saved results, and instant message translation.
+
 ---
 
 ## 🧰 Technology Stack
@@ -122,7 +129,8 @@ Instead of applying uniform, wasteful chemical blanket sprays across whole field
 | **State Management** | [Flutter Riverpod](https://riverpod.dev/) | 2.5+ Reactive State Management |
 | **Routing** | [GoRouter](https://pub.dev/packages/go_router) | Declarative URL-based routing |
 | **Backend & Cloud DB** | [Supabase](https://supabase.com/) | PostgreSQL, Storage Buckets, Row-Level Security (RLS) |
-| **AI Inference** | Groq APIs | Vision LLM & Agronomy classification |
+| **AI Inference** | Cloud AI Models | Multi-model Vision & Agronomy LLM cascade |
+| **Speech Recognition (STT)** | speech_to_text | Real-time voice capture with auto language detection |
 | **Local Persistence** | SharedPreferences & SecureStorage | Offline caching & encrypted auth sessions |
 | **Text-to-Speech (TTS)** | FlutterTts | Regional Kannada, Hindi, and English TTS engines |
 | **PDF Generation** | PDF & Printing | Dynamic agronomy report generation |
@@ -151,16 +159,16 @@ Instead of applying uniform, wasteful chemical blanket sprays across whole field
                         ▼                                  ▼
 ┌───────────────────────────────────────┐  ┌───────────────────────────────────────┐
 │       AI & AGRONOMY INFERENCE         │  │         DATA & PERSISTENCE            │
-│  • Groq High-Speed Vision LLM API     │  │  • Supabase Cloud PostgreSQL DB       │
-│  • Botanical Weed Classification      │  │  • Supabase Secure Storage Buckets    │
-│  • Bio-Organic Formulation Engine     │  │  • Offline SharedPreferences Cache    │
-│  • On-Device Ecological Classifier    │  │  • Encrypted Auth (FlutterSecureStore)│
+│  • Cloud Vision & Agronomy LLM APIs   │  │  • Supabase Cloud PostgreSQL DB       │
+│  • Multi-Model HTTP 200 OK Cascade    │  │  • Supabase Secure Storage Buckets    │
+│  • Botanical Weed Classification      │  │  • Offline SharedPreferences Cache    │
+│  • Bio-Organic Formulation Engine     │  │  • Encrypted Auth (FlutterSecureStore)│
 └───────────────────────────────────────┘  └───────────────────────────────────────┘
 ```
 
 ### Architecture Highlights
 - **Decoupled State Management:** Built on **Flutter Riverpod**, cleanly separating presentation widgets from asynchronous agronomy business logic and reactive state streams.
-- **Hybrid AI Pipeline:** Leverages **Groq Vision LLMs** for high-accuracy botanical identification and crop classification, coupled with on-device ecological fallbacks for resilient offline operation.
+- **Hybrid AI Pipeline:** Leverages **Cloud Vision & Agronomy LLMs** with automatic multi-model fallback for high-accuracy botanical identification, crop classification, and trilingual voice/text Q&A.
 - **Multi-Tier Persistence:** Scans, field records, and high-resolution images are mirrored across local cache and **Supabase Cloud (PostgreSQL + Storage)** with row-level security (RLS).
 - **Agronomic Computation Engine:** Real-time client-side calculation of spot vs. blanket chemical dosages, monetary ROI savings in ₹, and weather-based spray safety windows.
 
@@ -183,6 +191,7 @@ weedguard-fixed/
 │   │   └── theme/             # Material 3 colors, typography, and card styling
 │   ├── features/
 │   │   ├── auth/              # Farmer authentication & profile setup
+│   │   ├── chat/              # Ask WeedGuard AI chatbot, Voice Chat & STT waveform sheet
 │   │   ├── dashboard/         # Quick scan actions, weather score, and field summary
 │   │   ├── detection/         # Bounding box preview, zone map overlay, PDF export
 │   │   ├── fields/            # Field detail, acres editor, total priority zones sketch
@@ -236,8 +245,7 @@ flutter pub get
 ```bash
 flutter run \
   --dart-define=SUPABASE_URL=https://your-project.supabase.co \
-  --dart-define=SUPABASE_ANON_KEY=your-supabase-anon-key \
-  --dart-define=GROQ_API_KEY=your-groq-key
+  --dart-define=SUPABASE_ANON_KEY=your-supabase-anon-key
 ```
 
 ---
