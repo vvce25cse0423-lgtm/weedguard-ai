@@ -10,6 +10,7 @@ import '../../../../core/providers/app_providers.dart';
 import '../../models/chat_message_model.dart';
 import '../../data/weedguard_chat_service.dart';
 import '../widgets/voice_pitch_waveform_sheet.dart';
+import 'weedguard_voice_chat_screen.dart';
 
 class AskWeedGuardChatScreen extends ConsumerStatefulWidget {
   final String? initialQuery;
@@ -1569,6 +1570,29 @@ class _AskWeedGuardChatScreenState extends ConsumerState<AskWeedGuardChatScreen>
     );
   }
 
+  void _openVoiceChatScreen() {
+    HapticFeedback.lightImpact();
+    _tts.stop();
+    final lang = _activeLanguageCode ?? ref.read(localeProvider).languageCode;
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => WeedGuardVoiceChatScreen(
+          initialLanguageCode: lang,
+          initialHistory: _messages,
+          onTurnCompleted: (userMsg, aiMsg) {
+            if (mounted) {
+              setState(() {
+                _messages.add(userMsg);
+                _messages.add(aiMsg);
+              });
+              _saveCurrentSessionToHistory();
+            }
+          },
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     ref.listen<Locale>(localeProvider, (previous, next) {
@@ -1828,10 +1852,7 @@ class _AskWeedGuardChatScreenState extends ConsumerState<AskWeedGuardChatScreen>
                             borderRadius: BorderRadius.circular(16),
                             splashColor: const Color(0xFF84E865).withValues(alpha: 0.25),
                             highlightColor: const Color(0xFF84E865).withValues(alpha: 0.12),
-                            onTap: () {
-                              HapticFeedback.lightImpact();
-                              _triggerVoiceInput();
-                            },
+                            onTap: _openVoiceChatScreen,
                             child: const SizedBox.expand(),
                           ),
                         ),
@@ -1850,10 +1871,7 @@ class _AskWeedGuardChatScreenState extends ConsumerState<AskWeedGuardChatScreen>
                             borderRadius: BorderRadius.circular(20),
                             splashColor: const Color(0xFF84E865).withValues(alpha: 0.25),
                             highlightColor: const Color(0xFF84E865).withValues(alpha: 0.12),
-                            onTap: () {
-                              HapticFeedback.lightImpact();
-                              _triggerVoiceInput();
-                            },
+                            onTap: _openVoiceChatScreen,
                             child: const SizedBox.expand(),
                           ),
                         ),
@@ -1965,10 +1983,7 @@ class _AskWeedGuardChatScreenState extends ConsumerState<AskWeedGuardChatScreen>
                                 color: Colors.transparent,
                                 child: InkWell(
                                   borderRadius: BorderRadius.circular(24),
-                                  onTap: () {
-                                    HapticFeedback.lightImpact();
-                                    _triggerVoiceInput();
-                                  },
+                                  onTap: _openVoiceChatScreen,
                                   child: Center(
                                     child: isKeyboardOpen
                                         ? Container(
@@ -2866,10 +2881,7 @@ class _AskWeedGuardChatScreenState extends ConsumerState<AskWeedGuardChatScreen>
               ),
               child: const Icon(Icons.graphic_eq_rounded, color: Color(0xFF84E865), size: 16),
             ),
-            onPressed: () {
-              HapticFeedback.lightImpact();
-              _triggerVoiceInput();
-            },
+            onPressed: _openVoiceChatScreen,
           ),
           const SizedBox(width: 4),
           GestureDetector(
