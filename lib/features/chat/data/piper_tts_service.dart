@@ -36,6 +36,7 @@ class PiperTtsService {
   VoidCallback? onComplete;
   VoidCallback? onError;
   void Function(String? statusMessage)? onStatusChanged;
+  void Function(String? label, double? progress)? onDownloadProgress;
 
   static const Map<String, _PiperVoiceSpec> _voiceSpecs = {
     'en': _PiperVoiceSpec(
@@ -133,9 +134,11 @@ class PiperTtsService {
         final isCached = await _isModelCachedOnDisk(lang);
         if (!isCached && spec != null) {
           onStatusChanged?.call('Downloading ${spec.voiceId}...');
+          onDownloadProgress?.call('Downloading ${spec.voiceId}...', 0.0);
         }
         await _ensureModelReady(lang);
         onStatusChanged?.call(null);
+        onDownloadProgress?.call(null, null);
       }
 
       final engine = _loadedEngines[lang];
@@ -264,9 +267,14 @@ class PiperTtsService {
   }
 
   Future<bool> _doEnsureModelReady(String lang) async {
+    final spec = _voiceSpecs[lang];
     try {
       final alreadyCached = await _isModelCachedOnDisk(lang);
       if (!alreadyCached) {
+        if (spec != null) {
+          onStatusChanged?.call('Downloading ${spec.voiceId}...');
+          onDownloadProgress?.call('Downloading ${spec.voiceId}...', 0.0);
+        }
         final downloaded = await _downloadModel(lang);
         if (!downloaded) {
           _failedLangs.add(lang);
@@ -280,6 +288,9 @@ class PiperTtsService {
       debugPrint('[PiperTTS] _doEnsureModelReady($lang) error: $e');
       _failedLangs.add(lang);
       return false;
+    } finally {
+      onStatusChanged?.call(null);
+      onDownloadProgress?.call(null, null);
     }
   }
 
@@ -310,10 +321,18 @@ class PiperTtsService {
         received += chunk.length;
         if (total > 0 && voiceLabel != null) {
           final pct = ((received * 100) ~/ total).clamp(0, 100);
-          if (pct >= lastReportedPct + 10 || pct == 100) {
+          if (pct >= lastReportedPct + 2 || pct == 100) {
             lastReportedPct = pct;
-            onStatusChanged?.call('Downloading $voiceLabel ($pct%)...');
+            final label = 'Downloading $voiceLabel ($pct%)';
+            onStatusChanged?.call(label);
+            onDownloadProgress?.call(label, received / total);
           }
+        } else if (voiceLabel != null && lastReportedPct < 0) {
+          lastReportedPct = 0;
+          final mb = (received / (1024 * 1024)).toStringAsFixed(1);
+          final label = 'Downloading $voiceLabel ($mb MB)';
+          onStatusChanged?.call(label);
+          onDownloadProgress?.call(label, null);
         }
       }
 
@@ -359,7 +378,9 @@ class PiperTtsService {
         voiceLabel: spec.voiceId,
       );
       if (ok && !_isDisposed) {
-        onStatusChanged?.call('Extracting ${spec.voiceId}...');
+        final extractLabel = 'Extracting ${spec.voiceId}...';
+        onStatusChanged?.call(extractLabel);
+        onDownloadProgress?.call(extractLabel, null);
         await Isolate.run(() => _extractTarBz2FromDiskSync(bz2Path, tarPath, root.path));
         if (await _isModelCachedOnDisk(lang)) {
           debugPrint('[PiperTTS] ${spec.voiceId} downloaded and extracted.');

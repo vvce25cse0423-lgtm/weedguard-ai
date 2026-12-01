@@ -52,6 +52,7 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
   String _aiResponseText = '';
   String? _errorText;
   String? _ttsStatus;
+  double? _ttsDownloadProgress;
   Timer? _silenceTimer;
   Timer? _restartTimer;
 
@@ -82,7 +83,6 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
   Future<void> _initTts() async {
     try {
       await _tts.init();
-      _tts.prewarm(_activeLanguageCode);
 
       _tts.onComplete = () {
         if (!mounted || _isDisposed) return;
@@ -103,6 +103,7 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
         setState(() {
           _phase = _VoiceChatPhase.idle;
           _ttsStatus = null;
+          _ttsDownloadProgress = null;
         });
       };
 
@@ -110,8 +111,21 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
         if (!mounted || _isDisposed) return;
         setState(() {
           _ttsStatus = status;
+          if (status == null) {
+            _ttsDownloadProgress = null;
+          }
         });
       };
+
+      _tts.onDownloadProgress = (label, progress) {
+        if (!mounted || _isDisposed) return;
+        setState(() {
+          _ttsStatus = label;
+          _ttsDownloadProgress = progress;
+        });
+      };
+
+      _tts.prewarm(_activeLanguageCode);
     } catch (_) {}
   }
 
@@ -589,6 +603,60 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
                   ),
                 ),
 
+                // 7b. Live Voice Model Download Progress Banner (visible above Cancel button)
+                if (_ttsStatus != null)
+                  Positioned(
+                    left: w * (48 / 512),
+                    right: w * (48 / 512),
+                    top: h * (664 / 1024),
+                    child: IgnorePointer(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF153F00).withValues(alpha: 0.90),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: const Color(0xFF84E865).withValues(alpha: 0.65),
+                            width: 1.2,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.16),
+                              blurRadius: 8,
+                              offset: const Offset(0, 3),
+                            ),
+                          ],
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              _ttsStatus!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(6),
+                              child: LinearProgressIndicator(
+                                value: _ttsDownloadProgress,
+                                minHeight: 5,
+                                backgroundColor: Colors.white24,
+                                valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF84E865)),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+
                 // 8. Cancel Pill Button interactive hitbox
                 Positioned(
                   left: w * (168 / 512),
@@ -663,16 +731,29 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
             style: const TextStyle(
-              fontSize: 14,
+              fontSize: 13.5,
               fontWeight: FontWeight.w800,
               color: Color(0xFF153F00),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: LinearProgressIndicator(
+                value: _ttsDownloadProgress,
+                minHeight: 6,
+                backgroundColor: const Color(0xFFD2EBD0),
+                valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF199E1F)),
+              ),
             ),
           ),
           const SizedBox(height: 4),
           const Text(
             'First-time voice setup (cached offline after)',
             style: TextStyle(
-              fontSize: 11.5,
+              fontSize: 11,
               fontWeight: FontWeight.w600,
               color: Color(0xFF4C6846),
             ),
