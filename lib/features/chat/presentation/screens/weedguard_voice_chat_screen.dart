@@ -43,6 +43,7 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
 
   late List<ChatMessage> _conversationHistory;
   late String _activeLanguageCode;
+  List<stt.LocaleName> _availableLocales = [];
 
   _VoiceChatPhase _phase = _VoiceChatPhase.idle;
   bool _isSpeechInitialized = false;
@@ -88,7 +89,8 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
           _phase = _VoiceChatPhase.idle;
         });
         _restartTimer?.cancel();
-        _restartTimer = Timer(const Duration(milliseconds: 350), () {
+        // Allow Android AudioManager to release TTS audio focus before starting SpeechRecognizer
+        _restartTimer = Timer(const Duration(milliseconds: 650), () {
           if (mounted && !_isDisposed && _phase == _VoiceChatPhase.idle) {
             _startListening();
           }
@@ -193,7 +195,8 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
               }
             }
           },
-          onError: (_) {
+          onError: (error) {
+            debugPrint('[VoiceChat STT] error: ${error.errorMsg} (permanent: ${error.permanent})');
             if (!mounted || _isDisposed) return;
             if (_phase == _VoiceChatPhase.listening) {
               setState(() {
@@ -203,6 +206,9 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
             }
           },
         );
+        if (_isSpeechInitialized) {
+          _availableLocales = await _speech.locales();
+        }
       }
     } catch (_) {
       if (mounted && !_isDisposed) {
@@ -211,8 +217,32 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
     }
   }
 
-  Future<void> _startListening() async {
-    if (_isDisposed) return;
+  String? _resolveLocaleId(String langCode) {
+    if (_availableLocales.isEmpty) {
+      if (langCode == 'kn') return 'kn_IN';
+      if (langCode == 'hi') return 'hi_IN';
+      return 'en_IN';
+    }
+
+    final preferredPrefixes = switch (langCode) {
+      'kn' => ['kn_in', 'kn-in', 'kn'],
+      'hi' => ['hi_in', 'hi-in', 'hi'],
+      _ => ['en_in', 'en-in', 'en_us', 'en-us', 'en'],
+    };
+
+    for (final prefix in preferredPrefixes) {
+      for (final loc in _availableLocales) {
+        final id = loc.localeId.toLowerCase();
+        if (id == prefix || id.startsWith('${prefix}_') || id.startsWith('$prefix-')) {
+          return loc.localeId;
+        }
+      }
+    }
+    return null;
+  }
+
+  Future<void> _startListening({bool allowRetry = true}) async {
+    if (_isDisposed || _isSubmitting) return;
     _silenceTimer?.cancel();
     _restartTimer?.cancel();
 
@@ -220,17 +250,19 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
       await _ttsHelper.stop();
     } catch (_) {}
 
+    if (_speech.isListening) {
+      try {
+        await _speech.cancel();
+      } catch (_) {}
+      await Future.delayed(const Duration(milliseconds: 220));
+    }
+
     if (!_isSpeechInitialized) {
       await _initializeSpeech();
     }
     if (!_isSpeechInitialized || _isDisposed) return;
 
-    String targetLocale = 'en_IN';
-    if (_activeLanguageCode == 'kn') {
-      targetLocale = 'kn_IN';
-    } else if (_activeLanguageCode == 'hi') {
-      targetLocale = 'hi_IN';
-    }
+    final targetLocale = allowRetry ? _resolveLocaleId(_activeLanguageCode) : null;
 
     setState(() {
       _phase = _VoiceChatPhase.listening;
@@ -259,13 +291,13 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
           }
         },
         listenOptions: stt.SpeechListenOptions(
-          listenMode: stt.ListenMode.dictation,
+          listenMode: stt.ListenMode.confirmation,
           partialResults: true,
           cancelOnError: false,
           autoPunctuation: true,
           localeId: targetLocale,
-          listenFor: const Duration(seconds: 45),
-          pauseFor: const Duration(seconds: 2),
+          listenFor: const Duration(seconds: 35),
+          pauseFor: const Duration(seconds: 3),
         ),
         onSoundLevelChange: (level) {
           if (!mounted || _isDisposed) return;
@@ -275,6 +307,15 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
           });
         },
       );
+
+      // If Android SpeechRecognizer did not enter listening state (e.g., audio focus race),
+      // retry once cleanly with system default locale.
+      if (allowRetry && !_speech.isListening && mounted && !_isDisposed) {
+        await Future.delayed(const Duration(milliseconds: 400));
+        if (mounted && !_isDisposed && !_speech.isListening && !_isSubmitting) {
+          await _startListening(allowRetry: false);
+        }
+      }
     } catch (_) {
       if (mounted && !_isDisposed) {
         setState(() => _phase = _VoiceChatPhase.idle);
