@@ -49,6 +49,8 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
   bool _isSpeechInitialized = false;
   bool _isDisposed = false;
   bool _isSubmitting = false;
+  int _silentRestartCount = 0;
+  static const int _maxSilentRestarts = 6;
   double _normalizedSoundLevel = 0.0;
   String _recognizedText = '';
   String _aiResponseText = '';
@@ -190,7 +192,7 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
                   _silenceTimer?.cancel();
                   _submitQuery(_recognizedText.trim());
                 } else {
-                  setState(() => _phase = _VoiceChatPhase.idle);
+                  _handleSilentSttEnd();
                 }
               }
             }
@@ -198,11 +200,26 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
           onError: (error) {
             debugPrint('[VoiceChat STT] error: ${error.errorMsg} (permanent: ${error.permanent})');
             if (!mounted || _isDisposed) return;
-            if (_phase == _VoiceChatPhase.listening) {
+            if (_phase == _VoiceChatPhase.listening && !_isSubmitting) {
               setState(() {
                 _normalizedSoundLevel = 0.0;
-                _phase = _VoiceChatPhase.idle;
               });
+              if (_recognizedText.trim().isNotEmpty) {
+                _silenceTimer?.cancel();
+                _submitQuery(_recognizedText.trim());
+                return;
+              }
+              final msg = error.errorMsg.toLowerCase();
+              final isRecoverable = msg.contains('no_match') ||
+                  msg.contains('timeout') ||
+                  msg.contains('busy') ||
+                  msg.contains('client') ||
+                  !error.permanent;
+              if (isRecoverable && _silentRestartCount < _maxSilentRestarts) {
+                _handleSilentSttEnd();
+              } else {
+                setState(() => _phase = _VoiceChatPhase.idle);
+              }
             }
           },
         );
@@ -241,14 +258,39 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
     return null;
   }
 
-  Future<void> _startListening({bool allowRetry = true}) async {
+  void _handleSilentSttEnd() {
+    if (!mounted || _isDisposed || _isSubmitting) return;
+    if (_silentRestartCount >= _maxSilentRestarts) {
+      setState(() => _phase = _VoiceChatPhase.idle);
+      return;
+    }
+    _silentRestartCount++;
+    _restartTimer?.cancel();
+    _restartTimer = Timer(const Duration(milliseconds: 350), () {
+      if (mounted &&
+          !_isDisposed &&
+          !_isSubmitting &&
+          _phase == _VoiceChatPhase.listening &&
+          !_speech.isListening) {
+        _startListening(resetSilentCount: false);
+      }
+    });
+  }
+
+  Future<void> _startListening({bool allowRetry = true, bool resetSilentCount = true}) async {
     if (_isDisposed || _isSubmitting) return;
     _silenceTimer?.cancel();
     _restartTimer?.cancel();
+    if (resetSilentCount) {
+      _silentRestartCount = 0;
+    }
 
-    try {
-      await _ttsHelper.stop();
-    } catch (_) {}
+    if (_phase == _VoiceChatPhase.speaking) {
+      try {
+        await _ttsHelper.stop();
+      } catch (_) {}
+      await Future.delayed(const Duration(milliseconds: 200));
+    }
 
     if (_speech.isListening) {
       try {
@@ -277,6 +319,7 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
           if (!mounted || _isDisposed || _isSubmitting) return;
           final words = result.recognizedWords;
           if (words.trim().isNotEmpty) {
+            _silentRestartCount = 0;
             final detectedLang = _detectLanguage(words);
             setState(() {
               _recognizedText = words;
@@ -296,8 +339,8 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
           cancelOnError: false,
           autoPunctuation: true,
           localeId: targetLocale,
-          listenFor: const Duration(seconds: 35),
-          pauseFor: const Duration(seconds: 3),
+          listenFor: const Duration(seconds: 60),
+          pauseFor: const Duration(seconds: 10),
         ),
         onSoundLevelChange: (level) {
           if (!mounted || _isDisposed) return;
@@ -313,7 +356,7 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
       if (allowRetry && !_speech.isListening && mounted && !_isDisposed) {
         await Future.delayed(const Duration(milliseconds: 400));
         if (mounted && !_isDisposed && !_speech.isListening && !_isSubmitting) {
-          await _startListening(allowRetry: false);
+          await _startListening(allowRetry: false, resetSilentCount: false);
         }
       }
     } catch (_) {
