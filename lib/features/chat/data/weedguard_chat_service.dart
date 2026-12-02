@@ -1,6 +1,9 @@
 ﻿import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:image/image.dart' as img;
+import 'package:printing/printing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/chat_message_model.dart';
 
@@ -30,6 +33,12 @@ class WeedGuardChatService {
     'allam-2-7b',                   // Tier 5 Fallback: High-speed multilingual 7B model
     'llama-3.3-70b-versatile',      // Tier 6 Fallback: Meta Llama 3.3 70B versatile model
     'llama-3.1-8b-instant',         // Tier 7 Fallback: Meta Llama 3.1 8B instant model
+  ];
+
+  static const List<String> _groqVisionModels = [
+    'qwen/qwen3.8-27b',
+    'meta-llama/llama-4-scout-17b-16e-instruct',
+    'meta-llama/llama-4-maverick-17b-128e-instruct',
   ];
 
   /// Checks if a model supports the reasoning_format parameter
@@ -301,10 +310,13 @@ $greetingInstruction
     String languageCode = 'en',
     bool isFirstMessage = false,
     bool isVoiceMode = false,
+    String? attachmentPath,
+    String? attachmentName,
+    String? attachmentType,
   }) async {
     final activeKey = await getEffectiveApiKey();
 
-    final messages = <Map<String, String>>[
+    final messages = <Map<String, dynamic>>[
       {
         'role': 'system',
         'content': _buildSystemPrompt(
@@ -331,31 +343,60 @@ $greetingInstruction
       });
     }
 
+    final effectiveQuery = userMessage.trim().isNotEmpty
+        ? userMessage.trim()
+        : (attachmentName != null
+            ? 'Analyze this uploaded weed report/file ($attachmentName). Identify the weed or key findings, safe removal/control methods, and precautions.'
+            : 'Please help me with weed management.');
+
     // Add current query with strict language enforcement and strict brevity requirement
-    String apiUserPrompt = userMessage;
+    String apiUserPrompt = effectiveQuery;
     if (isVoiceMode) {
       if (languageCode == 'kn') {
-        apiUserPrompt = '$userMessage\n\n[ಧ್ವನಿ ಸಂಭಾಷಣೆ ನಿಯಮ: ಬಳಕೆದಾರರು ಕನ್ನಡದಲ್ಲಿ ಮಾತನಾಡಿದ್ದಾರೆ. 100% ಕನ್ನಡ ಲಿಪಿಯಲ್ಲಿಯೇ ಕೇವಲ 1-2 ಚಿಕ್ಕ, ನೈಸರ್ಗಿಕ ವಾಕ್ಯಗಳಲ್ಲಿ (ಗರಿಷ್ಠ 25-35 ಪದಗಳು) ಉತ್ತರಿಸಿ. ಬುಲೆಟ್ ಪಾಯಿಂಟ್‌ಗಳು ಅಥವಾ ಮಾರ್ಕ್‌ಡೌನ್ ಬೇಡ.]';
+        apiUserPrompt = '$effectiveQuery\n\n[ಧ್ವನಿ ಸಂಭಾಷಣೆ ನಿಯಮ: ಬಳಕೆದಾರರು ಕನ್ನಡದಲ್ಲಿ ಮಾತನಾಡಿದ್ದಾರೆ. 100% ಕನ್ನಡ ಲಿಪಿಯಲ್ಲಿಯೇ ಕೇವಲ 1-2 ಚಿಕ್ಕ, ನೈಸರ್ಗಿಕ ವಾಕ್ಯಗಳಲ್ಲಿ (ಗರಿಷ್ಠ 25-35 ಪದಗಳು) ಉತ್ತರಿಸಿ. ಬುಲೆಟ್ ಪಾಯಿಂಟ್‌ಗಳು ಅಥವಾ ಮಾರ್ಕ್‌ಡೌನ್ ಬೇಡ.]';
       } else if (languageCode == 'hi') {
-        apiUserPrompt = '$userMessage\n\n[वॉइस चैट नियम: उपयोगकर्ता ने हिंदी में बात की है। 100% हिंदी देवनागरी लिपि में केवल 1-2 छोटे, स्पष्ट वाक्यों (अधिकतम 25-35 शब्द) में उत्तर दें। कोई बुलेट पॉइंट या लंबा विवरण न दें।]';
+        apiUserPrompt = '$effectiveQuery\n\n[वॉइस चैट नियम: उपयोगकर्ता ने हिंदी में बात की है। 100% हिंदी देवनागरी लिपि में केवल 1-2 छोटे, स्पष्ट वाक्यों (अधिकतम 25-35 शब्द) में उत्तर दें। कोई बुलेट पॉइंट या लंबा विवरण न दें।]';
       } else {
-        apiUserPrompt = '$userMessage\n\n[VOICE CHAT RULE: Detect the language the user actually spoke (even if transcribed as Kanglish/Kannada or Hinglish/Hindi in Latin letters). If they spoke Kannada, reply 100% in Kannada script. If they spoke Hindi, reply 100% in Hindi Devanagari. Otherwise reply in clear simple English. Keep it to 1-2 very short spoken sentences (25-35 words max), no markdown or bullets.]';
+        apiUserPrompt = '$effectiveQuery\n\n[VOICE CHAT RULE: Detect the language the user actually spoke (even if transcribed as Kanglish/Kannada or Hinglish/Hindi in Latin letters). If they spoke Kannada, reply 100% in Kannada script. If they spoke Hindi, reply 100% in Hindi Devanagari. Otherwise reply in clear simple English. Keep it to 1-2 very short spoken sentences (25-35 words max), no markdown or bullets.]';
       }
     } else if (languageCode == 'kn') {
-      apiUserPrompt = '$userMessage\n\n[ಕಡ್ಡಾಯ ನಿಯಮ: ಕೇವಲ 50-75 ಪದಗಳಲ್ಲಿ ಅತ್ಯಂತ ಸಂಕ್ಷಿಪ್ತವಾಗಿ ಉತ್ತರಿಸಿ. ದೀರ್ಘ ವಿವರಣೆ ನೀಡಬೇಡಿ. ನೇರ ಉತ್ತರ ಮತ್ತು 2-3 ಬುಲೆಟ್ ಪಾಯಿಂಟ್ಸ್ ಮಾತ್ರ.]';
+      apiUserPrompt = '$effectiveQuery\n\n[ಕಡ್ಡಾಯ ನಿಯಮ: ಕೇವಲ 50-75 ಪದಗಳಲ್ಲಿ ಅತ್ಯಂತ ಸಂಕ್ಷಿಪ್ತವಾಗಿ ಉತ್ತರಿಸಿ. ದೀರ್ಘ ವಿವರಣೆ ನೀಡಬೇಡಿ. ನೇರ ಉತ್ತರ ಮತ್ತು 2-3 ಬುಲೆಟ್ ಪಾಯಿಂಟ್ಸ್ ಮಾತ್ರ.]';
     } else if (languageCode == 'hi') {
-      apiUserPrompt = '$userMessage\n\n[अनिवार्य नियम: केवल 50-75 शब्दों में अत्यंत संक्षिप्त उत्तर दें। कोई लंबा विवरण न दें। केवल 1 सीधा उत्तर और 2-3 मुख्य बिंदु दें।]';
+      apiUserPrompt = '$effectiveQuery\n\n[अनिवार्य नियम: केवल 50-75 शब्दों में अत्यंत संक्षिप्त उत्तर दें। कोई लंबा विवरण न दें। केवल 1 सीधा उत्तर और 2-3 मुख्य बिंदु दें।]';
     } else {
-      apiUserPrompt = '$userMessage\n\n[STRICT INSTRUCTION: Keep your response ultra-concise, short and direct (50-75 words max). No lengthy descriptive paragraphs.]';
+      apiUserPrompt = '$effectiveQuery\n\n[STRICT INSTRUCTION: Keep your response ultra-concise, short and direct (50-75 words max). No lengthy descriptive paragraphs.]';
     }
-    messages.add({
-      'role': 'user',
-      'content': apiUserPrompt,
-    });
+
+    String? base64Image;
+    if (attachmentPath != null && attachmentPath.isNotEmpty) {
+      base64Image = await _encodeAttachmentAsJpegBase64(
+        attachmentPath,
+        attachmentType: attachmentType,
+      );
+    }
+
+    if (base64Image != null) {
+      messages.add({
+        'role': 'user',
+        'content': [
+          {'type': 'text', 'text': apiUserPrompt},
+          {
+            'type': 'image_url',
+            'image_url': {'url': 'data:image/jpeg;base64,$base64Image'},
+          },
+        ],
+      });
+    } else {
+      messages.add({
+        'role': 'user',
+        'content': apiUserPrompt,
+      });
+    }
 
     final responseText = await _queryCloudModels(
       messages,
       activeKey,
+      models: base64Image != null ? _groqVisionModels : _groqModels,
       maxTokens: isVoiceMode ? 110 : 280,
       postProcess: (raw) => cleanAiResponse(
         raw,
@@ -364,6 +405,40 @@ $greetingInstruction
       ),
     );
     return responseText;
+  }
+
+  static Future<String?> _encodeAttachmentAsJpegBase64(
+    String path, {
+    String? attachmentType,
+  }) async {
+    try {
+      final file = File(path);
+      if (!await file.exists()) return null;
+      final bytes = await file.readAsBytes();
+      if (bytes.isEmpty) return null;
+
+      Uint8List? imageBytes;
+      final ext = (attachmentType ?? path.split('.').last).toLowerCase();
+      if (ext == 'pdf') {
+        await for (final page in Printing.raster(bytes, pages: [0], dpi: 130)) {
+          imageBytes = await page.toPng();
+          break;
+        }
+      } else {
+        imageBytes = bytes;
+      }
+
+      if (imageBytes == null || imageBytes.isEmpty) return null;
+      final decoded = img.decodeImage(imageBytes);
+      if (decoded == null) return null;
+
+      final resized = decoded.width > 1024 ? img.copyResize(decoded, width: 1024) : decoded;
+      final jpgBytes = img.encodeJpg(resized, quality: 82);
+      return base64Encode(jpgBytes);
+    } catch (e) {
+      debugPrint('[WeedGuardChat] Attachment encoding failed: $e');
+      return null;
+    }
   }
 
   /// Translates an existing AI response into [targetLanguageCode] ('en', 'kn', 'hi')
@@ -416,8 +491,9 @@ Translate the following agronomy response 100% into natural, clear $targetLang s
   /// If a model fails (non-200 status code, timeout, or error), automatically falls
   /// back to the next model in [_groqModels]. Throws if no model returns HTTP 200 OK.
   static Future<String> _queryCloudModels(
-    List<Map<String, String>> messages,
+    List<Map<String, dynamic>> messages,
     String activeKey, {
+    List<String> models = _groqModels,
     int maxTokens = 280,
     String Function(String raw)? postProcess,
   }) async {
@@ -433,7 +509,7 @@ Translate the following agronomy response 100% into natural, clear $targetLang s
     int? lastStatusCode;
     Object? lastError;
 
-    for (final model in _groqModels) {
+    for (final model in models) {
       try {
         final payload = <String, dynamic>{
           'model': model,

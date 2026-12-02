@@ -6,6 +6,9 @@ class ChatMessage {
   final MessageSender sender;
   final DateTime timestamp;
   final bool isError;
+  final String? attachmentName;
+  final String? attachmentPath;
+  final String? attachmentType; // 'pdf', 'jpg', 'png'
 
   ChatMessage({
     required this.id,
@@ -13,6 +16,9 @@ class ChatMessage {
     required this.sender,
     DateTime? timestamp,
     this.isError = false,
+    this.attachmentName,
+    this.attachmentPath,
+    this.attachmentType,
   }) : timestamp = timestamp ?? DateTime.now();
 
   Map<String, dynamic> toJson() => {
@@ -21,5 +27,8 @@ class ChatMessage {
         'sender': sender == MessageSender.user ? 'user' : 'assistant',
         'timestamp': timestamp.toIso8601String(),
         'isError': isError,
+        if (attachmentName != null) 'attachmentName': attachmentName,
+        if (attachmentPath != null) 'attachmentPath': attachmentPath,
+        if (attachmentType != null) 'attachmentType': attachmentType,
       };
 }

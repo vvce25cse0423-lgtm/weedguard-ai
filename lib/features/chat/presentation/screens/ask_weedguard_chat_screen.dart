@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'dart:io';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -33,6 +35,9 @@ class _AskWeedGuardChatScreenState extends ConsumerState<AskWeedGuardChatScreen>
   final NaturalTtsHelper _tts = NaturalTtsHelper();
   String? _currentlySpeakingId;
   final ImagePicker _picker = ImagePicker();
+  String? _pendingAttachmentPath;
+  String? _pendingAttachmentName;
+  String? _pendingAttachmentType;
   double? _templateHeight;
   double? _templateWidth;
 
@@ -169,21 +174,34 @@ class _AskWeedGuardChatScreenState extends ConsumerState<AskWeedGuardChatScreen>
 
   Future<void> _handleSubmitted(String text) async {
     final query = text.trim();
-    if (query.isEmpty || _isLoading) return;
+    final attachmentPath = _pendingAttachmentPath;
+    final attachmentName = _pendingAttachmentName;
+    final attachmentType = _pendingAttachmentType;
+    if ((query.isEmpty && attachmentPath == null) || _isLoading) return;
 
     _textController.clear();
     HapticFeedback.lightImpact();
 
+    final displayQuery = query.isNotEmpty
+        ? query
+        : 'Uploaded ${attachmentType?.toUpperCase() ?? 'File'}: $attachmentName';
+
     final userMessage = ChatMessage(
       id: 'user_${DateTime.now().millisecondsSinceEpoch}',
-      text: query,
+      text: displayQuery,
       sender: MessageSender.user,
+      attachmentName: attachmentName,
+      attachmentPath: attachmentPath,
+      attachmentType: attachmentType,
     );
 
     // Identify if this is the very first user message of the conversation
     final isFirstMessage = _messages.where((m) => m.sender == MessageSender.user).isEmpty;
 
     setState(() {
+      _pendingAttachmentPath = null;
+      _pendingAttachmentName = null;
+      _pendingAttachmentType = null;
       _messages.add(userMessage);
       _isLoading = true;
       _showChatView = true;
@@ -211,6 +229,9 @@ class _AskWeedGuardChatScreenState extends ConsumerState<AskWeedGuardChatScreen>
         userMessage: query,
         languageCode: lang,
         isFirstMessage: isFirstMessage,
+        attachmentPath: attachmentPath,
+        attachmentName: attachmentName,
+        attachmentType: attachmentType,
       );
 
       if (mounted) {
@@ -1460,6 +1481,115 @@ class _AskWeedGuardChatScreenState extends ConsumerState<AskWeedGuardChatScreen>
     );
   }
 
+  void _stageAttachment(String path, String name, String type) {
+    if (!mounted) return;
+    setState(() {
+      _pendingAttachmentPath = path;
+      _pendingAttachmentName = name;
+      _pendingAttachmentType = type.toLowerCase();
+    });
+  }
+
+  void _clearPendingAttachment() {
+    if (!mounted) return;
+    setState(() {
+      _pendingAttachmentPath = null;
+      _pendingAttachmentName = null;
+      _pendingAttachmentType = null;
+    });
+  }
+
+  Widget _buildPendingAttachmentPreview({bool isDark = false}) {
+    if (_pendingAttachmentPath == null || _pendingAttachmentName == null) {
+      return const SizedBox.shrink();
+    }
+    final isPdf = _pendingAttachmentType == 'pdf';
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF25352C) : const Color(0xFFECF7EE),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: const Color(0xFF2D6A4F).withValues(alpha: 0.35),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.08),
+            blurRadius: 6,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: isPdf
+                ? Container(
+                    width: 40,
+                    height: 40,
+                    color: const Color(0xFFD32F2F).withValues(alpha: 0.12),
+                    child: const Icon(Icons.picture_as_pdf_rounded, color: Color(0xFFD32F2F), size: 22),
+                  )
+                : Image.file(
+                    File(_pendingAttachmentPath!),
+                    width: 40,
+                    height: 40,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => Container(
+                      width: 40,
+                      height: 40,
+                      color: const Color(0xFF2D6A4F).withValues(alpha: 0.12),
+                      child: const Icon(Icons.image_rounded, color: Color(0xFF2D6A4F), size: 22),
+                    ),
+                  ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  _pendingAttachmentName!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: isDark ? Colors.white : const Color(0xFF1B4332),
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Type a question or tap Send to analyze',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w500,
+                    color: isDark ? Colors.white70 : const Color(0xFF52796F),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            visualDensity: VisualDensity.compact,
+            icon: Icon(
+              Icons.close_rounded,
+              size: 18,
+              color: isDark ? Colors.white70 : const Color(0xFF1B4332),
+            ),
+            onPressed: _clearPendingAttachment,
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _pickAndAnalyzeImage() async {
     showModalBottomSheet(
       context: context,
@@ -1487,7 +1617,7 @@ class _AskWeedGuardChatScreenState extends ConsumerState<AskWeedGuardChatScreen>
                   Icon(Icons.attach_file_rounded, color: Color(0xFF1B4332), size: 24),
                   SizedBox(width: 10),
                   Text(
-                    'Attach Weed Image',
+                    'Upload Weed Report / Photo',
                     style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w800,
@@ -1498,6 +1628,26 @@ class _AskWeedGuardChatScreenState extends ConsumerState<AskWeedGuardChatScreen>
               ),
               const SizedBox(height: 16),
               ListTile(
+                leading: const Icon(Icons.upload_file_rounded, color: Color(0xFFD32F2F)),
+                title: const Text('Upload File (PDF, JPG, PNG)', style: TextStyle(fontWeight: FontWeight.w600)),
+                subtitle: const Text('Attach weed report or image, then ask or send'),
+                onTap: () async {
+                  Navigator.of(ctx).pop();
+                  try {
+                    final result = await FilePicker.platform.pickFiles(
+                      type: FileType.custom,
+                      allowedExtensions: ['pdf', 'jpg', 'jpeg', 'png'],
+                    );
+                    final file = result?.files.singleOrNull;
+                    if (file != null && file.path != null) {
+                      final ext = (file.extension ?? file.name.split('.').last).toLowerCase();
+                      final normalizedType = ext == 'jpeg' ? 'jpg' : ext;
+                      _stageAttachment(file.path!, file.name, normalizedType);
+                    }
+                  } catch (_) {}
+                },
+              ),
+              ListTile(
                 leading: const Icon(Icons.camera_alt_rounded, color: Color(0xFF1B4332)),
                 title: const Text('Take Photo with Camera', style: TextStyle(fontWeight: FontWeight.w600)),
                 onTap: () async {
@@ -1505,7 +1655,8 @@ class _AskWeedGuardChatScreenState extends ConsumerState<AskWeedGuardChatScreen>
                   try {
                     final photo = await _picker.pickImage(source: ImageSource.camera);
                     if (photo != null) {
-                      _handleSubmitted('I have captured a photo of an invasive weed. What are the key identification signs to confirm its species?');
+                      final ext = photo.name.toLowerCase().endsWith('.png') ? 'png' : 'jpg';
+                      _stageAttachment(photo.path, photo.name, ext);
                     }
                   } catch (_) {}
                 },
@@ -1518,7 +1669,8 @@ class _AskWeedGuardChatScreenState extends ConsumerState<AskWeedGuardChatScreen>
                   try {
                     final image = await _picker.pickImage(source: ImageSource.gallery);
                     if (image != null) {
-                      _handleSubmitted('I selected an image of a weed from my gallery. How should I identify its type and determine safe removal methods?');
+                      final ext = image.name.toLowerCase().endsWith('.png') ? 'png' : 'jpg';
+                      _stageAttachment(image.path, image.name, ext);
                     }
                   } catch (_) {}
                 },
@@ -1856,6 +2008,20 @@ class _AskWeedGuardChatScreenState extends ConsumerState<AskWeedGuardChatScreen>
                             child: const SizedBox.expand(),
                           ),
                         ),
+                      ),
+
+                    // 11b. Staged File Attachment Preview above Template Bottom Pill
+                    if (_pendingAttachmentPath != null)
+                      AnimatedPositioned(
+                        duration: const Duration(milliseconds: 180),
+                        curve: Curves.easeOutCubic,
+                        left: w * (24 / 512),
+                        right: w * (24 / 512),
+                        top: (isKeyboardOpen
+                                ? (visibleAreaHeight - (h * (64 / 1024)) - 12)
+                                : (h * (916 / 1024))) -
+                            68,
+                        child: _buildPendingAttachmentPreview(),
                       ),
 
                     // 12. Bottom Pill Input Bar: Active interactive elements (No green boundary)
@@ -2311,13 +2477,63 @@ class _AskWeedGuardChatScreenState extends ConsumerState<AskWeedGuardChatScreen>
                     ),
                   ],
                 ),
-                child: SelectableText.rich(
-                  _buildMarkdownTextSpan(
-                    message.text,
-                    isDark: false,
-                    isError: false,
-                    isUserMessage: true,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (message.attachmentName != null) ...[
+                      if (message.attachmentType != 'pdf' && message.attachmentPath != null)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(10),
+                            child: Image.file(
+                              File(message.attachmentPath!),
+                              height: 130,
+                              width: double.infinity,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                            ),
+                          ),
+                        )
+                      else
+                        Container(
+                          margin: const EdgeInsets.only(bottom: 8),
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.16),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.picture_as_pdf_rounded, color: Colors.white, size: 18),
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: Text(
+                                  message.attachmentName!,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                    SelectableText.rich(
+                      _buildMarkdownTextSpan(
+                        message.text,
+                        isDark: false,
+                        isError: false,
+                        isUserMessage: true,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -2792,94 +3008,102 @@ class _AskWeedGuardChatScreenState extends ConsumerState<AskWeedGuardChatScreen>
           ),
         ],
       ),
-      child: Row(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          IconButton(
-            icon: const Icon(Icons.attach_file_rounded, color: Color(0xFF1B4332)),
-            onPressed: _pickAndAnalyzeImage,
-          ),
-          Expanded(
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF2A2A2A) : const Color(0xFFF3F6F4),
-                borderRadius: BorderRadius.circular(24),
-                border: Border.all(
-                  color: isDark ? Colors.white12 : const Color(0xFFDCE3DF),
-                  width: 1,
-                ),
+          _buildPendingAttachmentPreview(isDark: isDark),
+          Row(
+            children: [
+              IconButton(
+                icon: const Icon(Icons.attach_file_rounded, color: Color(0xFF1B4332)),
+                onPressed: _pickAndAnalyzeImage,
               ),
-              child: TextField(
-                controller: _textController,
-                textInputAction: TextInputAction.send,
-                onSubmitted: _handleSubmitted,
-                maxLines: null,
-                keyboardType: TextInputType.multiline,
-                style: TextStyle(
-                  fontSize: 14,
-                  color: isDark ? Colors.white : Colors.black87,
-                ),
-                decoration: InputDecoration(
-                  hintText: 'Type your question...',
-                  hintStyle: TextStyle(
-                    fontSize: 13.5,
-                    color: isDark ? Colors.white54 : Colors.black45,
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  decoration: BoxDecoration(
+                    color: isDark ? const Color(0xFF2A2A2A) : const Color(0xFFF3F6F4),
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(
+                      color: isDark ? Colors.white12 : const Color(0xFFDCE3DF),
+                      width: 1,
+                    ),
                   ),
-                  filled: false,
-                  fillColor: Colors.transparent,
-                  border: InputBorder.none,
-                  enabledBorder: InputBorder.none,
-                  focusedBorder: InputBorder.none,
-                  disabledBorder: InputBorder.none,
-                  errorBorder: InputBorder.none,
-                  focusedErrorBorder: InputBorder.none,
-                  isDense: true,
-                  contentPadding: const EdgeInsets.symmetric(vertical: 11),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 4),
-          IconButton(
-            icon: const Icon(Icons.mic_rounded, color: Color(0xFF1B4332)),
-            onPressed: _triggerVoiceInput,
-          ),
-          const SizedBox(width: 2),
-          IconButton(
-            tooltip: 'Voice Chat',
-            icon: Container(
-              padding: const EdgeInsets.all(5),
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: const Color(0xFF153F00),
-                border: Border.all(color: const Color(0xFF84E865), width: 1.5),
-                boxShadow: [
-                  BoxShadow(
-                    color: const Color(0xFF84E865).withValues(alpha: 0.35),
-                    blurRadius: 4,
+                  child: TextField(
+                    controller: _textController,
+                    textInputAction: TextInputAction.send,
+                    onSubmitted: _handleSubmitted,
+                    maxLines: null,
+                    keyboardType: TextInputType.multiline,
+                    style: TextStyle(
+                      fontSize: 14,
+                      color: isDark ? Colors.white : Colors.black87,
+                    ),
+                    decoration: InputDecoration(
+                      hintText: _pendingAttachmentPath != null
+                          ? 'Ask about this file or tap Send...'
+                          : 'Type your question...',
+                      hintStyle: TextStyle(
+                        fontSize: 13.5,
+                        color: isDark ? Colors.white54 : Colors.black45,
+                      ),
+                      filled: false,
+                      fillColor: Colors.transparent,
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      disabledBorder: InputBorder.none,
+                      errorBorder: InputBorder.none,
+                      focusedErrorBorder: InputBorder.none,
+                      isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(vertical: 11),
+                    ),
                   ),
-                ],
-              ),
-              child: const Icon(Icons.graphic_eq_rounded, color: Color(0xFF84E865), size: 16),
-            ),
-            onPressed: _openVoiceChatScreen,
-          ),
-          const SizedBox(width: 4),
-          GestureDetector(
-            onTap: () => _handleSubmitted(_textController.text),
-            child: Container(
-              width: 42,
-              height: 42,
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [Color(0xFF1B4332), Color(0xFF2D6A4F)],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
                 ),
-                shape: BoxShape.circle,
               ),
-              child: const Icon(Icons.arrow_forward_rounded, color: Colors.white, size: 20),
-            ),
+              const SizedBox(width: 4),
+              IconButton(
+                icon: const Icon(Icons.mic_rounded, color: Color(0xFF1B4332)),
+                onPressed: _triggerVoiceInput,
+              ),
+              const SizedBox(width: 2),
+              IconButton(
+                tooltip: 'Voice Chat',
+                icon: Container(
+                  padding: const EdgeInsets.all(5),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: const Color(0xFF153F00),
+                    border: Border.all(color: const Color(0xFF84E865), width: 1.5),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFF84E865).withValues(alpha: 0.35),
+                        blurRadius: 4,
+                      ),
+                    ],
+                  ),
+                  child: const Icon(Icons.graphic_eq_rounded, color: Color(0xFF84E865), size: 16),
+                ),
+                onPressed: _openVoiceChatScreen,
+              ),
+              const SizedBox(width: 4),
+              GestureDetector(
+                onTap: () => _handleSubmitted(_textController.text),
+                child: Container(
+                  width: 42,
+                  height: 42,
+                  decoration: const BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [Color(0xFF1B4332), Color(0xFF2D6A4F)],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.arrow_forward_rounded, color: Colors.white, size: 20),
+                ),
+              ),
+            ],
           ),
         ],
       ),
