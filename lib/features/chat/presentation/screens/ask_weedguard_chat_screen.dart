@@ -2,12 +2,12 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_tts/flutter_tts.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../core/providers/app_providers.dart';
 import '../../models/chat_message_model.dart';
+import '../../data/natural_tts_helper.dart';
 import '../../data/weedguard_chat_service.dart';
 import '../widgets/voice_pitch_waveform_sheet.dart';
 import 'weedguard_voice_chat_screen.dart';
@@ -30,7 +30,7 @@ class _AskWeedGuardChatScreenState extends ConsumerState<AskWeedGuardChatScreen>
   bool _showChatView = false;
   String? _activeLanguageCode;
 
-  final FlutterTts _tts = FlutterTts();
+  final NaturalTtsHelper _tts = NaturalTtsHelper();
   String? _currentlySpeakingId;
   final ImagePicker _picker = ImagePicker();
   double? _templateHeight;
@@ -122,21 +122,17 @@ class _AskWeedGuardChatScreenState extends ConsumerState<AskWeedGuardChatScreen>
   }
 
   Future<void> _initTts() async {
-    try {
-      await _tts.setSpeechRate(0.5);
-      await _tts.setVolume(1.0);
-      await _tts.setPitch(1.0);
-
-      _tts.setCompletionHandler(() {
+    await _tts.init(
+      onComplete: () {
         if (mounted) setState(() => _currentlySpeakingId = null);
-      });
-      _tts.setErrorHandler((_) {
+      },
+      onError: (_) {
         if (mounted) setState(() => _currentlySpeakingId = null);
-      });
-      _tts.setCancelHandler(() {
+      },
+      onCancel: () {
         if (mounted) setState(() => _currentlySpeakingId = null);
-      });
-    } catch (_) {}
+      },
+    );
   }
 
   @override
@@ -166,24 +162,9 @@ class _AskWeedGuardChatScreenState extends ConsumerState<AskWeedGuardChatScreen>
       return;
     }
 
-    await _tts.stop();
-    var lang = ref.read(localeProvider).languageCode;
-    if (RegExp(r'[\u0C80-\u0CFF]').hasMatch(text)) {
-      lang = 'kn';
-    } else if (RegExp(r'[\u0900-\u097F]').hasMatch(text)) {
-      lang = 'hi';
-    }
-    if (lang == 'kn') {
-      await _tts.setLanguage('kn-IN');
-    } else if (lang == 'hi') {
-      await _tts.setLanguage('hi-IN');
-    } else {
-      await _tts.setLanguage('en-US');
-    }
-
     setState(() => _currentlySpeakingId = messageId);
-    final cleanText = text.replaceAll('*', '').replaceAll('#', '').replaceAll('•', '');
-    await _tts.speak(cleanText);
+    final lang = ref.read(localeProvider).languageCode;
+    await _tts.speak(text, fallbackLanguageCode: lang);
   }
 
   Future<void> _handleSubmitted(String text) async {

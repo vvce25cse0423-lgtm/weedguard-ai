@@ -70,15 +70,25 @@ class WeedGuardChatService {
     return 'English';
   }
 
-  static String _buildSystemPrompt(String languageCode, {bool isFirstMessage = false}) {
-    String languageInstruction =
-        'CRITICAL LANGUAGE RULE: Respond 100% strictly in clear, simple English for farmers.';
-    if (languageCode == 'kn') {
+  static String _buildSystemPrompt(
+    String languageCode, {
+    bool isFirstMessage = false,
+    bool isVoiceMode = false,
+  }) {
+    String languageInstruction;
+    if (isVoiceMode) {
+      final preferredLabel = _languageName(languageCode);
+      languageInstruction =
+          'CRITICAL VOICE LANGUAGE RULE: Always detect the language the user actually spoke in their latest message (including Kannada/Kanglish, Hindi/Hinglish, or English) and respond 100% in that SAME language (Kannada script for Kannada, Hindi Devanagari for Hindi, or simple English for English). If the language is ambiguous, respond in $preferredLabel.';
+    } else if (languageCode == 'kn') {
       languageInstruction =
           'CRITICAL LANGUAGE RULE: Even if the user types their question in English or Kanglish, you MUST understand it and write 100% of your entire response strictly in Kannada (ಕನ್ನಡ) script ONLY for Karnataka farmers. NEVER output English sentences or paragraphs.';
     } else if (languageCode == 'hi') {
       languageInstruction =
           'CRITICAL LANGUAGE RULE: Even if the user types their question in English or Hinglish, you MUST understand it and write 100% of your entire response strictly in Hindi (हिंदी) Devanagari script ONLY for Indian farmers. NEVER output English sentences or paragraphs.';
+    } else {
+      languageInstruction =
+          'CRITICAL LANGUAGE RULE: Respond 100% strictly in clear, simple English for farmers.';
     }
 
     String greetingInstruction;
@@ -297,7 +307,11 @@ $greetingInstruction
     final messages = <Map<String, String>>[
       {
         'role': 'system',
-        'content': _buildSystemPrompt(languageCode, isFirstMessage: isFirstMessage),
+        'content': _buildSystemPrompt(
+          languageCode,
+          isFirstMessage: isFirstMessage,
+          isVoiceMode: isVoiceMode,
+        ),
       },
     ];
 
@@ -321,11 +335,11 @@ $greetingInstruction
     String apiUserPrompt = userMessage;
     if (isVoiceMode) {
       if (languageCode == 'kn') {
-        apiUserPrompt = '$userMessage\n\n[ಧ್ವನಿ ಸಂಭಾಷಣೆ ನಿಯಮ: ಕೇವಲ 1 ಅಥವಾ 2 ಚಿಕ್ಕ ವಾಕ್ಯಗಳಲ್ಲಿ (ಗರಿಷ್ಠ 25-35 ಪದಗಳು) ನೈಸರ್ಗಿಕವಾಗಿ ಉತ್ತರಿಸಿ. ಬುಲೆಟ್ ಪಾಯಿಂಟ್‌ಗಳು ಅಥವಾ ಮಾರ್ಕ್‌ಡೌನ್ ಬೇಡ.]';
+        apiUserPrompt = '$userMessage\n\n[ಧ್ವನಿ ಸಂಭಾಷಣೆ ನಿಯಮ: ಬಳಕೆದಾರರು ಕನ್ನಡದಲ್ಲಿ ಮಾತನಾಡಿದ್ದಾರೆ. 100% ಕನ್ನಡ ಲಿಪಿಯಲ್ಲಿಯೇ ಕೇವಲ 1-2 ಚಿಕ್ಕ, ನೈಸರ್ಗಿಕ ವಾಕ್ಯಗಳಲ್ಲಿ (ಗರಿಷ್ಠ 25-35 ಪದಗಳು) ಉತ್ತರಿಸಿ. ಬುಲೆಟ್ ಪಾಯಿಂಟ್‌ಗಳು ಅಥವಾ ಮಾರ್ಕ್‌ಡೌನ್ ಬೇಡ.]';
       } else if (languageCode == 'hi') {
-        apiUserPrompt = '$userMessage\n\n[वॉइस चैट नियम: केवल 1 या 2 छोटे, स्पष्ट वाक्यों (अधिकतम 25-35 शब्द) में सीधे बोलकर उत्तर दें। कोई बुलेट पॉइंट या लंबा विवरण न दें।]';
+        apiUserPrompt = '$userMessage\n\n[वॉइस चैट नियम: उपयोगकर्ता ने हिंदी में बात की है। 100% हिंदी देवनागरी लिपि में केवल 1-2 छोटे, स्पष्ट वाक्यों (अधिकतम 25-35 शब्द) में उत्तर दें। कोई बुलेट पॉइंट या लंबा विवरण न दें।]';
       } else {
-        apiUserPrompt = '$userMessage\n\n[VOICE CHAT RULE: Reply in 1 to 2 very short, natural spoken sentences (25-35 words max). No bullet headings, no markdown, no long explanations.]';
+        apiUserPrompt = '$userMessage\n\n[VOICE CHAT RULE: Detect the language the user actually spoke (even if transcribed as Kanglish/Kannada or Hinglish/Hindi in Latin letters). If they spoke Kannada, reply 100% in Kannada script. If they spoke Hindi, reply 100% in Hindi Devanagari. Otherwise reply in clear simple English. Keep it to 1-2 very short spoken sentences (25-35 words max), no markdown or bullets.]';
       }
     } else if (languageCode == 'kn') {
       apiUserPrompt = '$userMessage\n\n[ಕಡ್ಡಾಯ ನಿಯಮ: ಕೇವಲ 50-75 ಪದಗಳಲ್ಲಿ ಅತ್ಯಂತ ಸಂಕ್ಷಿಪ್ತವಾಗಿ ಉತ್ತರಿಸಿ. ದೀರ್ಘ ವಿವರಣೆ ನೀಡಬೇಡಿ. ನೇರ ಉತ್ತರ ಮತ್ತು 2-3 ಬುಲೆಟ್ ಪಾಯಿಂಟ್ಸ್ ಮಾತ್ರ.]';

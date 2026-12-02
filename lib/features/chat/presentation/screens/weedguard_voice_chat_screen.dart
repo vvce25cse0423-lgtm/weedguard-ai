@@ -2,9 +2,9 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_tts/flutter_tts.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
+import '../../data/natural_tts_helper.dart';
 import '../../data/weedguard_chat_service.dart';
 import '../../models/chat_message_model.dart';
 
@@ -38,16 +38,16 @@ class WeedGuardVoiceChatScreen extends StatefulWidget {
 class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
     with SingleTickerProviderStateMixin {
   final stt.SpeechToText _speech = stt.SpeechToText();
-  final FlutterTts _tts = FlutterTts();
+  final NaturalTtsHelper _ttsHelper = NaturalTtsHelper();
   late AnimationController _waveController;
 
   late List<ChatMessage> _conversationHistory;
   late String _activeLanguageCode;
-  final Map<String, Map<String, String>> _selectedVoices = {};
 
   _VoiceChatPhase _phase = _VoiceChatPhase.idle;
   bool _isSpeechInitialized = false;
   bool _isDisposed = false;
+  bool _isSubmitting = false;
   double _normalizedSoundLevel = 0.0;
   String _recognizedText = '';
   String _aiResponseText = '';
@@ -80,99 +80,57 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
   }
 
   Future<void> _initTts() async {
-    try {
-      await _tts.setSpeechRate(0.47);
-      await _tts.setVolume(1.0);
-      await _tts.setPitch(1.03);
-
-      _tts.setCompletionHandler(() {
+    await _ttsHelper.init(
+      onComplete: () {
         if (!mounted || _isDisposed) return;
         // Interactive loop: once AI finishes speaking, automatically listen for next user turn
         setState(() {
           _phase = _VoiceChatPhase.idle;
         });
         _restartTimer?.cancel();
-        _restartTimer = Timer(const Duration(milliseconds: 450), () {
+        _restartTimer = Timer(const Duration(milliseconds: 350), () {
           if (mounted && !_isDisposed && _phase == _VoiceChatPhase.idle) {
             _startListening();
           }
         });
-      });
-
-      _tts.setErrorHandler((_) {
+      },
+      onError: (_) {
         if (!mounted || _isDisposed) return;
         setState(() {
           _phase = _VoiceChatPhase.idle;
         });
-      });
-
-      _tts.setCancelHandler(() {
+      },
+      onCancel: () {
         if (!mounted || _isDisposed) return;
         if (_phase == _VoiceChatPhase.speaking) {
           setState(() {
             _phase = _VoiceChatPhase.idle;
           });
         }
-      });
-
-      await _cacheNaturalVoices();
-    } catch (_) {}
+      },
+    );
   }
 
-  /// Scans installed system TTS voices and picks the highest-quality
-  /// neural/network voice per language for a warmer, human-like sound.
-  Future<void> _cacheNaturalVoices() async {
-    try {
-      final rawVoices = await _tts.getVoices;
-      if (rawVoices is! List) return;
-
-      for (final lang in ['en', 'hi', 'kn']) {
-        Map<String, String>? bestVoice;
-        int bestScore = -1;
-
-        for (final item in rawVoices) {
-          if (item is! Map) continue;
-          final name = (item['name'] ?? '').toString();
-          final locale = (item['locale'] ?? '').toString();
-          if (name.isEmpty || locale.isEmpty) continue;
-
-          final lowerLocale = locale.toLowerCase();
-          final lowerName = name.toLowerCase();
-
-          final matchesLang = (lang == 'en' && lowerLocale.startsWith('en')) ||
-              (lang == 'hi' && lowerLocale.startsWith('hi')) ||
-              (lang == 'kn' && lowerLocale.startsWith('kn'));
-          if (!matchesLang) continue;
-
-          int score = 0;
-          if (lowerName.contains('network') ||
-              lowerName.contains('neural') ||
-              lowerName.contains('wavenet') ||
-              lowerName.contains('studio') ||
-              lowerName.contains('journey') ||
-              lowerName.contains('natural')) {
-            score += 100;
-          }
-          if (lang == 'en' && (lowerLocale == 'en-in' || lowerLocale == 'en_in')) {
-            score += 20;
-          } else if (lang == 'en' && (lowerLocale == 'en-us' || lowerLocale == 'en_us')) {
-            score += 15;
-          }
-          if (lowerName.contains('local')) {
-            score += 5;
-          }
-
-          if (score > bestScore) {
-            bestScore = score;
-            bestVoice = {'name': name, 'locale': locale};
-          }
-        }
-
-        if (bestVoice != null) {
-          _selectedVoices[lang] = bestVoice;
-        }
+  String _buildInitialGreeting(String lang) {
+    final hour = DateTime.now().hour;
+    if (lang == 'kn') {
+      if (hour < 12) {
+        return 'ನಮಸ್ಕಾರ, ಶುಭೋದಯ! ನಾನು ನಿಮಗೆ ಹೇಗೆ ಸಹಾಯ ಮಾಡಬಹುದು?';
       }
-    } catch (_) {}
+      return 'ನಮಸ್ಕಾರ! ನಾನು ನಿಮಗೆ ಹೇಗೆ ಸಹಾಯ ಮಾಡಬಹುದು?';
+    }
+    if (lang == 'hi') {
+      if (hour < 12) {
+        return 'नमस्ते, सुप्रभात! मैं आपकी क्या मदद कर सकता हूँ?';
+      }
+      return 'नमस्ते! मैं आपकी क्या मदद कर सकता हूँ?';
+    }
+    if (hour < 12) {
+      return 'Hello, good morning! How can I help you today?';
+    } else if (hour < 17) {
+      return 'Hello, good afternoon! How can I help you today?';
+    }
+    return 'Hello, good evening! How can I help you today?';
   }
 
   @override
@@ -184,9 +142,7 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
     try {
       _speech.stop();
     } catch (_) {}
-    try {
-      _tts.stop();
-    } catch (_) {}
+    _ttsHelper.stop();
     super.dispose();
   }
 
@@ -202,9 +158,15 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
     }
 
     await _initializeSpeech();
-    if (mounted && !_isDisposed && _isSpeechInitialized) {
-      await _startListening();
-    }
+    if (!mounted || _isDisposed) return;
+
+    // Greet the user first in their selected language, then start listening automatically
+    final greeting = _buildInitialGreeting(_activeLanguageCode);
+    setState(() {
+      _aiResponseText = greeting;
+      _phase = _VoiceChatPhase.speaking;
+    });
+    await _ttsHelper.speak(greeting, fallbackLanguageCode: _activeLanguageCode);
   }
 
   Future<void> _initializeSpeech() async {
@@ -218,12 +180,13 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
                 setState(() => _phase = _VoiceChatPhase.listening);
               }
             } else if (status == 'notListening' || status == 'done') {
-              if (_phase == _VoiceChatPhase.listening) {
+              if (_phase == _VoiceChatPhase.listening && !_isSubmitting) {
                 setState(() {
                   _normalizedSoundLevel = 0.0;
                 });
                 if (_recognizedText.trim().isNotEmpty) {
-                  _scheduleAutoSubmit();
+                  _silenceTimer?.cancel();
+                  _submitQuery(_recognizedText.trim());
                 } else {
                   setState(() => _phase = _VoiceChatPhase.idle);
                 }
@@ -254,7 +217,7 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
     _restartTimer?.cancel();
 
     try {
-      await _tts.stop();
+      await _ttsHelper.stop();
     } catch (_) {}
 
     if (!_isSpeechInitialized) {
@@ -279,27 +242,30 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
     try {
       await _speech.listen(
         onResult: (result) {
-          if (!mounted || _isDisposed) return;
+          if (!mounted || _isDisposed || _isSubmitting) return;
           final words = result.recognizedWords;
-          if (words.isNotEmpty) {
+          if (words.trim().isNotEmpty) {
             final detectedLang = _detectLanguage(words);
             setState(() {
               _recognizedText = words;
               _activeLanguageCode = detectedLang;
             });
             if (result.finalResult) {
+              _silenceTimer?.cancel();
+              _submitQuery(words.trim());
+            } else {
               _scheduleAutoSubmit();
             }
           }
         },
         listenOptions: stt.SpeechListenOptions(
-          listenMode: stt.ListenMode.confirmation,
+          listenMode: stt.ListenMode.dictation,
           partialResults: true,
           cancelOnError: false,
           autoPunctuation: true,
           localeId: targetLocale,
-          listenFor: const Duration(seconds: 40),
-          pauseFor: const Duration(seconds: 3),
+          listenFor: const Duration(seconds: 45),
+          pauseFor: const Duration(seconds: 2),
         ),
         onSoundLevelChange: (level) {
           if (!mounted || _isDisposed) return;
@@ -355,15 +321,20 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
 
   void _scheduleAutoSubmit() {
     _silenceTimer?.cancel();
-    _silenceTimer = Timer(const Duration(milliseconds: 900), () {
-      if (mounted && !_isDisposed && _recognizedText.trim().isNotEmpty && _phase == _VoiceChatPhase.listening) {
+    _silenceTimer = Timer(const Duration(milliseconds: 1400), () {
+      if (mounted &&
+          !_isDisposed &&
+          !_isSubmitting &&
+          _recognizedText.trim().isNotEmpty &&
+          _phase == _VoiceChatPhase.listening) {
         _submitQuery(_recognizedText.trim());
       }
     });
   }
 
   Future<void> _submitQuery(String query) async {
-    if (query.isEmpty || _isDisposed) return;
+    if (query.isEmpty || _isDisposed || _isSubmitting) return;
+    _isSubmitting = true;
     _silenceTimer?.cancel();
     _restartTimer?.cancel();
 
@@ -380,7 +351,10 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
       sender: MessageSender.user,
     );
 
-    if (!mounted || _isDisposed) return;
+    if (!mounted || _isDisposed) {
+      _isSubmitting = false;
+      return;
+    }
     setState(() {
       _activeLanguageCode = detectedLang;
       _conversationHistory.add(userMsg);
@@ -399,6 +373,12 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
       );
 
       if (!mounted || _isDisposed) return;
+
+      if (RegExp(r'[\u0C80-\u0CFF]').hasMatch(responseText)) {
+        _activeLanguageCode = 'kn';
+      } else if (RegExp(r'[\u0900-\u097F]').hasMatch(responseText)) {
+        _activeLanguageCode = 'hi';
+      }
 
       final aiMsg = ChatMessage(
         id: 'ai_${DateTime.now().millisecondsSinceEpoch}',
@@ -420,48 +400,15 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
         _phase = _VoiceChatPhase.idle;
         _errorText = 'AI service unavailable (HTTP 200 OK required). Tap mic to retry.';
       });
+    } finally {
+      _isSubmitting = false;
     }
   }
 
   Future<void> _speakResponse(String text) async {
     if (_isDisposed) return;
     try {
-      await _tts.stop();
-      var lang = _activeLanguageCode;
-      if (RegExp(r'[\u0C80-\u0CFF]').hasMatch(text)) {
-        lang = 'kn';
-      } else if (RegExp(r'[\u0900-\u097F]').hasMatch(text)) {
-        lang = 'hi';
-      }
-
-      if (lang == 'kn') {
-        await _tts.setLanguage('kn-IN');
-      } else if (lang == 'hi') {
-        await _tts.setLanguage('hi-IN');
-      } else {
-        await _tts.setLanguage('en-IN');
-      }
-
-      final preferredVoice = _selectedVoices[lang];
-      if (preferredVoice != null) {
-        await _tts.setVoice(preferredVoice);
-      }
-
-      await _tts.setSpeechRate(0.47);
-      await _tts.setPitch(1.03);
-
-      final cleanForSpeech = text
-          .replaceAll('*', '')
-          .replaceAll('#', '')
-          .replaceAll('•', '')
-          .replaceAll('_', '')
-          .replaceAll('/', ', ')
-          .replaceAll(RegExp(r'\s+'), ' ')
-          .trim();
-
-      if (cleanForSpeech.isNotEmpty && !_isDisposed) {
-        await _tts.speak(cleanForSpeech);
-      }
+      await _ttsHelper.speak(text, fallbackLanguageCode: _activeLanguageCode);
     } catch (_) {
       if (mounted && !_isDisposed) {
         setState(() => _phase = _VoiceChatPhase.idle);
@@ -476,7 +423,7 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
       return;
     }
     if (_phase == _VoiceChatPhase.speaking) {
-      await _tts.stop();
+      await _ttsHelper.stop();
       await _startListening();
       return;
     }
@@ -497,6 +444,27 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
     }
   }
 
+  Future<void> _switchSpokenLanguage(String langCode) async {
+    if (_activeLanguageCode == langCode || _isDisposed) return;
+    HapticFeedback.selectionClick();
+    _silenceTimer?.cancel();
+    _restartTimer?.cancel();
+    try {
+      await _speech.stop();
+    } catch (_) {}
+    try {
+      await _ttsHelper.stop();
+    } catch (_) {}
+
+    if (!mounted || _isDisposed) return;
+    setState(() {
+      _activeLanguageCode = langCode;
+      _recognizedText = '';
+      _errorText = null;
+    });
+    await _startListening();
+  }
+
   Future<void> _handleCancelOrBack() async {
     HapticFeedback.lightImpact();
     _isDisposed = true;
@@ -506,7 +474,7 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
       await _speech.stop();
     } catch (_) {}
     try {
-      await _tts.stop();
+      await _ttsHelper.stop();
     } catch (_) {}
     if (mounted) {
       Navigator.of(context).pop();
@@ -576,6 +544,54 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
                       borderRadius: BorderRadius.circular(32),
                       onTap: _handleCancelOrBack,
                       child: const SizedBox.expand(),
+                    ),
+                  ),
+                ),
+
+                // 2b. Top-Right Spoken Language Quick-Switch Pill (EN | ಕನ್ನಡ | हिंदी)
+                Positioned(
+                  right: w * (14 / 512),
+                  top: h * (26 / 1024),
+                  child: Container(
+                    padding: const EdgeInsets.all(3),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.85),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: const Color(0xFF199E1F).withValues(alpha: 0.35),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (final item in const [
+                          ('en', 'EN'),
+                          ('kn', 'ಕನ್ನಡ'),
+                          ('hi', 'हिंदी'),
+                        ])
+                          GestureDetector(
+                            onTap: () => _switchSpokenLanguage(item.$1),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: _activeLanguageCode == item.$1
+                                    ? const Color(0xFF153F00)
+                                    : Colors.transparent,
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              child: Text(
+                                item.$2,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: _activeLanguageCode == item.$1
+                                      ? const Color(0xFF84E865)
+                                      : const Color(0xFF153F00),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
                 ),
