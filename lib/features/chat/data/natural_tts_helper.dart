@@ -7,6 +7,7 @@ class NaturalTtsHelper {
   final FlutterTts tts = FlutterTts();
   final Map<String, Map<String, String>> _selectedVoices = {};
   bool _initialized = false;
+  bool _suppressCancel = false;
 
   Future<void> init({
     void Function()? onComplete,
@@ -22,11 +23,21 @@ class NaturalTtsHelper {
       _initialized = true;
     }
 
-    if (onComplete != null) tts.setCompletionHandler(onComplete);
-    if (onError != null) tts.setErrorHandler(onError);
-    if (onCancel != null) tts.setCancelHandler(onCancel);
+    tts.setCompletionHandler(onComplete ?? () {});
+    tts.setErrorHandler(onError ?? (_) {});
+    tts.setCancelHandler(() {
+      if (_suppressCancel) return;
+      onCancel?.call();
+    });
 
     await cacheNaturalVoices();
+  }
+
+  /// Clears platform-channel closures when a screen is disposed.
+  void clearHandlers() {
+    tts.setCompletionHandler(() {});
+    tts.setErrorHandler((_) {});
+    tts.setCancelHandler(() {});
   }
 
   /// Scans installed system TTS voices and caches the highest-quality
@@ -89,7 +100,11 @@ class NaturalTtsHelper {
   /// Detects language from [text] (falling back to [fallbackLanguageCode])
   /// and speaks it cleanly using the cached natural voice.
   Future<void> speak(String text, {required String fallbackLanguageCode}) async {
-    await tts.stop();
+    _suppressCancel = true;
+    try {
+      await tts.stop();
+    } catch (_) {}
+    _suppressCancel = false;
 
     var lang = fallbackLanguageCode;
     if (RegExp(r'[\u0C80-\u0CFF]').hasMatch(text)) {
@@ -128,9 +143,13 @@ class NaturalTtsHelper {
     }
   }
 
-  Future<void> stop() async {
+  Future<void> stop({bool suppressCancelCallback = false}) async {
+    _suppressCancel = suppressCancelCallback;
     try {
       await tts.stop();
-    } catch (_) {}
+    } catch (_) {
+    } finally {
+      _suppressCancel = false;
+    }
   }
 }

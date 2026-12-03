@@ -1705,25 +1705,32 @@ class _AskWeedGuardChatScreenState extends ConsumerState<AskWeedGuardChatScreen>
 
   void _openVoiceChatScreen() {
     HapticFeedback.lightImpact();
-    _tts.stop();
+    _tts.stop(suppressCancelCallback: true);
+    if (mounted && _currentlySpeakingId != null) {
+      setState(() => _currentlySpeakingId = null);
+    }
     final lang = _activeLanguageCode ?? ref.read(localeProvider).languageCode;
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => WeedGuardVoiceChatScreen(
-          initialLanguageCode: lang,
-          initialHistory: _messages,
-          onTurnCompleted: (userMsg, aiMsg) {
-            if (mounted) {
-              setState(() {
-                _messages.add(userMsg);
-                _messages.add(aiMsg);
-              });
-              _saveCurrentSessionToHistory();
-            }
-          },
-        ),
-      ),
-    );
+    Navigator.of(context)
+        .push(
+          MaterialPageRoute(
+            builder: (_) => WeedGuardVoiceChatScreen(
+              initialLanguageCode: lang,
+              initialHistory: _messages,
+              onTurnCompleted: (userMsg, aiMsg) {
+                if (mounted) {
+                  setState(() {
+                    _messages.add(userMsg);
+                    _messages.add(aiMsg);
+                  });
+                  _saveCurrentSessionToHistory();
+                }
+              },
+            ),
+          ),
+        )
+        .then((_) {
+          if (mounted) _initTts();
+        });
   }
 
   @override

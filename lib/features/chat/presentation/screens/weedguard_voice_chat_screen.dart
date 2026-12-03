@@ -16,7 +16,7 @@ enum _VoiceChatPhase {
   permissionDenied,
 }
 
-/// Interactive full-screen Voice Chat powered by Groq Cloud AI models (HTTP 200 OK),
+/// Interactive full-screen Voice Chat powered by cloud AI models (HTTP 200 OK),
 /// real-time Speech-to-Text with automatic language detection (English, Kannada, Hindi),
 /// and natural Text-to-Speech readout with synchronized left/right animated waveforms.
 class WeedGuardVoiceChatScreen extends StatefulWidget {
@@ -39,7 +39,8 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
     with SingleTickerProviderStateMixin {
   final stt.SpeechToText _speech = stt.SpeechToText();
   final NaturalTtsHelper _ttsHelper = NaturalTtsHelper();
-  late AnimationController _waveController;
+  late final AnimationController _waveController;
+  final ValueNotifier<double> _soundLevel = ValueNotifier<double>(0.0);
 
   late List<ChatMessage> _conversationHistory;
   late String _activeLanguageCode;
@@ -48,10 +49,18 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
   _VoiceChatPhase _phase = _VoiceChatPhase.idle;
   bool _isSpeechInitialized = false;
   bool _isDisposed = false;
-  bool _isSubmitting = false;
+  bool _isStartingListening = false;
+  bool _querySubmitted = false;
+
+  /// Monotonic epoch incremented on every phase/session transition so stale
+  /// async STT, TTS, timer, and API callbacks are safely discarded.
+  int _sessionEpoch = 0;
+  int _listenSessionEpoch = -1;
+  int _speakSessionEpoch = -1;
+
   int _silentRestartCount = 0;
   static const int _maxSilentRestarts = 6;
-  double _normalizedSoundLevel = 0.0;
+
   String _recognizedText = '';
   String _aiResponseText = '';
   String? _errorText;
@@ -70,45 +79,60 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
     _waveController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1200),
-    )..repeat();
-
-    _waveController.addListener(() {
-      if (mounted && !_isDisposed) {
-        setState(() {});
-      }
-    });
+    );
 
     _initTts();
     _requestPermissionAndStart();
+  }
+
+  void _setPhase(_VoiceChatPhase nextPhase) {
+    _phase = nextPhase;
+    if (nextPhase == _VoiceChatPhase.listening || nextPhase == _VoiceChatPhase.speaking) {
+      if (!_waveController.isAnimating) {
+        _waveController.repeat();
+      }
+    } else {
+      if (_waveController.isAnimating) {
+        _waveController.stop();
+      }
+    }
   }
 
   Future<void> _initTts() async {
     await _ttsHelper.init(
       onComplete: () {
         if (!mounted || _isDisposed) return;
-        // Interactive loop: once AI finishes speaking, automatically listen for next user turn
+        if (_phase != _VoiceChatPhase.speaking || _speakSessionEpoch != _sessionEpoch) {
+          return;
+        }
+        final completedEpoch = _speakSessionEpoch;
         setState(() {
-          _phase = _VoiceChatPhase.idle;
+          _setPhase(_VoiceChatPhase.idle);
         });
         _restartTimer?.cancel();
         // Allow Android AudioManager to release TTS audio focus before starting SpeechRecognizer
         _restartTimer = Timer(const Duration(milliseconds: 650), () {
-          if (mounted && !_isDisposed && _phase == _VoiceChatPhase.idle) {
+          if (mounted &&
+              !_isDisposed &&
+              _phase == _VoiceChatPhase.idle &&
+              _sessionEpoch == completedEpoch) {
             _startListening();
           }
         });
       },
       onError: (_) {
         if (!mounted || _isDisposed) return;
-        setState(() {
-          _phase = _VoiceChatPhase.idle;
-        });
+        if (_phase == _VoiceChatPhase.speaking && _speakSessionEpoch == _sessionEpoch) {
+          setState(() {
+            _setPhase(_VoiceChatPhase.idle);
+          });
+        }
       },
       onCancel: () {
         if (!mounted || _isDisposed) return;
-        if (_phase == _VoiceChatPhase.speaking) {
+        if (_phase == _VoiceChatPhase.speaking && _speakSessionEpoch == _sessionEpoch) {
           setState(() {
-            _phase = _VoiceChatPhase.idle;
+            _setPhase(_VoiceChatPhase.idle);
           });
         }
       },
@@ -140,13 +164,16 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
   @override
   void dispose() {
     _isDisposed = true;
+    _sessionEpoch++;
     _silenceTimer?.cancel();
     _restartTimer?.cancel();
     _waveController.dispose();
+    _soundLevel.dispose();
     try {
-      _speech.stop();
+      _speech.cancel();
     } catch (_) {}
-    _ttsHelper.stop();
+    _ttsHelper.clearHandlers();
+    _ttsHelper.stop(suppressCancelCallback: true);
     super.dispose();
   }
 
@@ -156,7 +183,7 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
 
     if (status.isPermanentlyDenied || status.isDenied) {
       setState(() {
-        _phase = _VoiceChatPhase.permissionDenied;
+        _setPhase(_VoiceChatPhase.permissionDenied);
       });
       return;
     }
@@ -166,9 +193,11 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
 
     // Greet the user first in their selected language, then start listening automatically
     final greeting = _buildInitialGreeting(_activeLanguageCode);
+    final speakEpoch = ++_sessionEpoch;
+    _speakSessionEpoch = speakEpoch;
     setState(() {
       _aiResponseText = greeting;
-      _phase = _VoiceChatPhase.speaking;
+      _setPhase(_VoiceChatPhase.speaking);
     });
     await _ttsHelper.speak(greeting, fallbackLanguageCode: _activeLanguageCode);
   }
@@ -179,47 +208,48 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
         _isSpeechInitialized = await _speech.initialize(
           onStatus: (status) {
             if (!mounted || _isDisposed) return;
+            if (_phase != _VoiceChatPhase.listening ||
+                _querySubmitted ||
+                _listenSessionEpoch != _sessionEpoch) {
+              return;
+            }
             if (status == 'listening') {
-              if (_phase != _VoiceChatPhase.thinking && _phase != _VoiceChatPhase.speaking) {
-                setState(() => _phase = _VoiceChatPhase.listening);
-              }
-            } else if (status == 'notListening' || status == 'done') {
-              if (_phase == _VoiceChatPhase.listening && !_isSubmitting) {
-                setState(() {
-                  _normalizedSoundLevel = 0.0;
-                });
-                if (_recognizedText.trim().isNotEmpty) {
-                  _silenceTimer?.cancel();
-                  _submitQuery(_recognizedText.trim());
-                } else {
-                  _handleSilentSttEnd();
-                }
+              return;
+            }
+            if (status == 'notListening' || status == 'done') {
+              _soundLevel.value = 0.0;
+              if (_recognizedText.trim().isNotEmpty) {
+                _silenceTimer?.cancel();
+                _submitQuery(_recognizedText.trim(), _listenSessionEpoch);
+              } else {
+                _handleSilentSttEnd(_listenSessionEpoch);
               }
             }
           },
           onError: (error) {
             debugPrint('[VoiceChat STT] error: ${error.errorMsg} (permanent: ${error.permanent})');
             if (!mounted || _isDisposed) return;
-            if (_phase == _VoiceChatPhase.listening && !_isSubmitting) {
-              setState(() {
-                _normalizedSoundLevel = 0.0;
-              });
-              if (_recognizedText.trim().isNotEmpty) {
-                _silenceTimer?.cancel();
-                _submitQuery(_recognizedText.trim());
-                return;
-              }
-              final msg = error.errorMsg.toLowerCase();
-              final isRecoverable = msg.contains('no_match') ||
-                  msg.contains('timeout') ||
-                  msg.contains('busy') ||
-                  msg.contains('client') ||
-                  !error.permanent;
-              if (isRecoverable && _silentRestartCount < _maxSilentRestarts) {
-                _handleSilentSttEnd();
-              } else {
-                setState(() => _phase = _VoiceChatPhase.idle);
-              }
+            if (_phase != _VoiceChatPhase.listening ||
+                _querySubmitted ||
+                _listenSessionEpoch != _sessionEpoch) {
+              return;
+            }
+            _soundLevel.value = 0.0;
+            if (_recognizedText.trim().isNotEmpty) {
+              _silenceTimer?.cancel();
+              _submitQuery(_recognizedText.trim(), _listenSessionEpoch);
+              return;
+            }
+            final msg = error.errorMsg.toLowerCase();
+            final isRecoverable = msg.contains('no_match') ||
+                msg.contains('timeout') ||
+                msg.contains('busy') ||
+                msg.contains('client') ||
+                !error.permanent;
+            if (isRecoverable && _silentRestartCount < _maxSilentRestarts) {
+              _handleSilentSttEnd(_listenSessionEpoch);
+            } else {
+              setState(() => _setPhase(_VoiceChatPhase.idle));
             }
           },
         );
@@ -229,7 +259,7 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
       }
     } catch (_) {
       if (mounted && !_isDisposed) {
-        setState(() => _phase = _VoiceChatPhase.idle);
+        setState(() => _setPhase(_VoiceChatPhase.idle));
       }
     }
   }
@@ -258,10 +288,10 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
     return null;
   }
 
-  void _handleSilentSttEnd() {
-    if (!mounted || _isDisposed || _isSubmitting) return;
+  void _handleSilentSttEnd(int epoch) {
+    if (!mounted || _isDisposed || _querySubmitted || epoch != _sessionEpoch) return;
     if (_silentRestartCount >= _maxSilentRestarts) {
-      setState(() => _phase = _VoiceChatPhase.idle);
+      setState(() => _setPhase(_VoiceChatPhase.idle));
       return;
     }
     _silentRestartCount++;
@@ -269,8 +299,9 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
     _restartTimer = Timer(const Duration(milliseconds: 350), () {
       if (mounted &&
           !_isDisposed &&
-          !_isSubmitting &&
+          !_querySubmitted &&
           _phase == _VoiceChatPhase.listening &&
+          _sessionEpoch == epoch &&
           !_speech.isListening) {
         _startListening(resetSilentCount: false);
       }
@@ -278,45 +309,57 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
   }
 
   Future<void> _startListening({bool allowRetry = true, bool resetSilentCount = true}) async {
-    if (_isDisposed || _isSubmitting) return;
+    if (_isDisposed || _isStartingListening) return;
+    _isStartingListening = true;
+    final myEpoch = ++_sessionEpoch;
+    _listenSessionEpoch = myEpoch;
+    _querySubmitted = false;
     _silenceTimer?.cancel();
     _restartTimer?.cancel();
     if (resetSilentCount) {
       _silentRestartCount = 0;
     }
 
-    if (_phase == _VoiceChatPhase.speaking) {
-      try {
-        await _ttsHelper.stop();
-      } catch (_) {}
-      await Future.delayed(const Duration(milliseconds: 200));
-    }
-
-    if (_speech.isListening) {
-      try {
-        await _speech.cancel();
-      } catch (_) {}
-      await Future.delayed(const Duration(milliseconds: 220));
-    }
-
-    if (!_isSpeechInitialized) {
-      await _initializeSpeech();
-    }
-    if (!_isSpeechInitialized || _isDisposed) return;
-
-    final targetLocale = allowRetry ? _resolveLocaleId(_activeLanguageCode) : null;
-
-    setState(() {
-      _phase = _VoiceChatPhase.listening;
-      _recognizedText = '';
-      _errorText = null;
-      _normalizedSoundLevel = 0.0;
-    });
-
     try {
+      if (_phase == _VoiceChatPhase.speaking) {
+        await _ttsHelper.stop(suppressCancelCallback: true);
+        await Future.delayed(const Duration(milliseconds: 200));
+        if (_isDisposed || _sessionEpoch != myEpoch) return;
+      }
+
+      if (_speech.isListening) {
+        try {
+          await _speech.cancel();
+        } catch (_) {}
+        await Future.delayed(const Duration(milliseconds: 220));
+        if (_isDisposed || _sessionEpoch != myEpoch) return;
+      }
+
+      if (!_isSpeechInitialized) {
+        await _initializeSpeech();
+      }
+      if (!_isSpeechInitialized || _isDisposed || _sessionEpoch != myEpoch) return;
+
+      final targetLocale = allowRetry ? _resolveLocaleId(_activeLanguageCode) : null;
+
+      _soundLevel.value = 0.0;
+      if (mounted) {
+        setState(() {
+          _setPhase(_VoiceChatPhase.listening);
+          _recognizedText = '';
+          _errorText = null;
+        });
+      }
+
       await _speech.listen(
         onResult: (result) {
-          if (!mounted || _isDisposed || _isSubmitting) return;
+          if (!mounted ||
+              _isDisposed ||
+              _querySubmitted ||
+              _phase != _VoiceChatPhase.listening ||
+              _listenSessionEpoch != _sessionEpoch) {
+            return;
+          }
           final words = result.recognizedWords;
           if (words.trim().isNotEmpty) {
             _silentRestartCount = 0;
@@ -327,9 +370,9 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
             });
             if (result.finalResult) {
               _silenceTimer?.cancel();
-              _submitQuery(words.trim());
+              _submitQuery(words.trim(), _listenSessionEpoch);
             } else {
-              _scheduleAutoSubmit();
+              _scheduleAutoSubmit(_listenSessionEpoch);
             }
           }
         },
@@ -343,26 +386,38 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
           pauseFor: const Duration(seconds: 10),
         ),
         onSoundLevelChange: (level) {
-          if (!mounted || _isDisposed) return;
+          if (!mounted ||
+              _isDisposed ||
+              _phase != _VoiceChatPhase.listening ||
+              _listenSessionEpoch != _sessionEpoch) {
+            return;
+          }
           final norm = level > -1.0 ? ((level + 1.0) / 11.0).clamp(0.0, 1.0) : 0.0;
-          setState(() {
-            _normalizedSoundLevel = norm;
-          });
+          // Smooth jitter without calling setState()
+          _soundLevel.value = (_soundLevel.value * 0.35 + norm * 0.65);
         },
       );
 
       // If Android SpeechRecognizer did not enter listening state (e.g., audio focus race),
       // retry once cleanly with system default locale.
-      if (allowRetry && !_speech.isListening && mounted && !_isDisposed) {
+      if (allowRetry && !_speech.isListening && mounted && !_isDisposed && _sessionEpoch == myEpoch) {
         await Future.delayed(const Duration(milliseconds: 400));
-        if (mounted && !_isDisposed && !_speech.isListening && !_isSubmitting) {
+        if (mounted &&
+            !_isDisposed &&
+            !_speech.isListening &&
+            !_querySubmitted &&
+            _sessionEpoch == myEpoch) {
+          _isStartingListening = false;
           await _startListening(allowRetry: false, resetSilentCount: false);
+          return;
         }
       }
     } catch (_) {
-      if (mounted && !_isDisposed) {
-        setState(() => _phase = _VoiceChatPhase.idle);
+      if (mounted && !_isDisposed && _sessionEpoch == myEpoch) {
+        setState(() => _setPhase(_VoiceChatPhase.idle));
       }
+    } finally {
+      _isStartingListening = false;
     }
   }
 
@@ -403,28 +458,35 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
     return 'en';
   }
 
-  void _scheduleAutoSubmit() {
+  void _scheduleAutoSubmit(int epoch) {
     _silenceTimer?.cancel();
     _silenceTimer = Timer(const Duration(milliseconds: 1400), () {
       if (mounted &&
           !_isDisposed &&
-          !_isSubmitting &&
+          !_querySubmitted &&
+          epoch == _sessionEpoch &&
           _recognizedText.trim().isNotEmpty &&
           _phase == _VoiceChatPhase.listening) {
-        _submitQuery(_recognizedText.trim());
+        _submitQuery(_recognizedText.trim(), epoch);
       }
     });
   }
 
-  Future<void> _submitQuery(String query) async {
-    if (query.isEmpty || _isDisposed || _isSubmitting) return;
-    _isSubmitting = true;
+  Future<void> _submitQuery(String query, int fromEpoch) async {
+    if (query.isEmpty || _isDisposed || _querySubmitted || fromEpoch != _sessionEpoch) {
+      return;
+    }
+    // Synchronously lock submission before any await to guarantee single-flight per utterance
+    _querySubmitted = true;
+    final submitEpoch = ++_sessionEpoch;
     _silenceTimer?.cancel();
     _restartTimer?.cancel();
+    _soundLevel.value = 0.0;
 
     try {
-      await _speech.stop();
+      await _speech.cancel();
     } catch (_) {}
+    if (!mounted || _isDisposed || _sessionEpoch != submitEpoch) return;
 
     final detectedLang = _detectLanguage(query);
     final isFirstMessage = _conversationHistory.where((m) => m.sender == MessageSender.user).isEmpty;
@@ -435,15 +497,10 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
       sender: MessageSender.user,
     );
 
-    if (!mounted || _isDisposed) {
-      _isSubmitting = false;
-      return;
-    }
     setState(() {
       _activeLanguageCode = detectedLang;
       _conversationHistory.add(userMsg);
-      _phase = _VoiceChatPhase.thinking;
-      _normalizedSoundLevel = 0.0;
+      _setPhase(_VoiceChatPhase.thinking);
       _errorText = null;
     });
 
@@ -456,7 +513,7 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
         isVoiceMode: true,
       );
 
-      if (!mounted || _isDisposed) return;
+      if (!mounted || _isDisposed || _sessionEpoch != submitEpoch) return;
 
       if (RegExp(r'[\u0C80-\u0CFF]').hasMatch(responseText)) {
         _activeLanguageCode = 'kn';
@@ -470,32 +527,32 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
         sender: MessageSender.ai,
       );
 
+      _speakSessionEpoch = submitEpoch;
       setState(() {
         _conversationHistory.add(aiMsg);
         _aiResponseText = responseText;
-        _phase = _VoiceChatPhase.speaking;
+        _setPhase(_VoiceChatPhase.speaking);
       });
 
       widget.onTurnCompleted?.call(userMsg, aiMsg);
-      await _speakResponse(responseText);
+      await _speakResponse(responseText, submitEpoch);
     } catch (_) {
-      if (!mounted || _isDisposed) return;
+      if (!mounted || _isDisposed || _sessionEpoch != submitEpoch) return;
       setState(() {
-        _phase = _VoiceChatPhase.idle;
+        _recognizedText = '';
+        _setPhase(_VoiceChatPhase.idle);
         _errorText = 'AI service unavailable (HTTP 200 OK required). Tap mic to retry.';
       });
-    } finally {
-      _isSubmitting = false;
     }
   }
 
-  Future<void> _speakResponse(String text) async {
-    if (_isDisposed) return;
+  Future<void> _speakResponse(String text, int epoch) async {
+    if (_isDisposed || _sessionEpoch != epoch) return;
     try {
       await _ttsHelper.speak(text, fallbackLanguageCode: _activeLanguageCode);
     } catch (_) {
-      if (mounted && !_isDisposed) {
-        setState(() => _phase = _VoiceChatPhase.idle);
+      if (mounted && !_isDisposed && _sessionEpoch == epoch) {
+        setState(() => _setPhase(_VoiceChatPhase.idle));
       }
     }
   }
@@ -507,19 +564,25 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
       return;
     }
     if (_phase == _VoiceChatPhase.speaking) {
-      await _ttsHelper.stop();
+      // Barge-in: interrupt AI speech immediately and listen
+      await _ttsHelper.stop(suppressCancelCallback: true);
       await _startListening();
       return;
     }
     if (_phase == _VoiceChatPhase.listening) {
       if (_recognizedText.trim().isNotEmpty) {
-        await _submitQuery(_recognizedText.trim());
+        await _submitQuery(_recognizedText.trim(), _listenSessionEpoch);
       } else {
-        await _speech.stop();
-        setState(() {
-          _phase = _VoiceChatPhase.idle;
-          _normalizedSoundLevel = 0.0;
-        });
+        _sessionEpoch++;
+        _silenceTimer?.cancel();
+        _restartTimer?.cancel();
+        _soundLevel.value = 0.0;
+        try {
+          await _speech.cancel();
+        } catch (_) {}
+        if (mounted && !_isDisposed) {
+          setState(() => _setPhase(_VoiceChatPhase.idle));
+        }
       }
       return;
     }
@@ -531,14 +594,15 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
   Future<void> _switchSpokenLanguage(String langCode) async {
     if (_activeLanguageCode == langCode || _isDisposed) return;
     HapticFeedback.selectionClick();
+    _sessionEpoch++;
+    _querySubmitted = false;
     _silenceTimer?.cancel();
     _restartTimer?.cancel();
+    _soundLevel.value = 0.0;
     try {
-      await _speech.stop();
+      await _speech.cancel();
     } catch (_) {}
-    try {
-      await _ttsHelper.stop();
-    } catch (_) {}
+    await _ttsHelper.stop(suppressCancelCallback: true);
 
     if (!mounted || _isDisposed) return;
     setState(() {
@@ -552,32 +616,16 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
   Future<void> _handleCancelOrBack() async {
     HapticFeedback.lightImpact();
     _isDisposed = true;
+    _sessionEpoch++;
     _silenceTimer?.cancel();
     _restartTimer?.cancel();
     try {
-      await _speech.stop();
+      await _speech.cancel();
     } catch (_) {}
-    try {
-      await _ttsHelper.stop();
-    } catch (_) {}
+    await _ttsHelper.stop(suppressCancelCallback: true);
     if (mounted) {
       Navigator.of(context).pop();
     }
-  }
-
-  double get _effectiveWaveLevel {
-    if (_phase == _VoiceChatPhase.listening) {
-      return _normalizedSoundLevel;
-    }
-    if (_phase == _VoiceChatPhase.speaking) {
-      // Smooth rhythmic speaking cadence synced with TTS playback
-      final t = _waveController.value * 2 * math.pi;
-      return (0.48 + 0.34 * math.sin(t * 2.0) + 0.14 * math.cos(t * 3.0)).clamp(0.2, 0.95);
-    }
-    if (_phase == _VoiceChatPhase.thinking) {
-      return 0.18;
-    }
-    return 0.0;
   }
 
   String _languageBadgeLabel() {
@@ -599,8 +647,8 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
         builder: (context, constraints) {
           final w = constraints.maxWidth;
           final h = constraints.maxHeight;
-          final waveLevel = _effectiveWaveLevel;
-          final isPulseActive = _phase == _VoiceChatPhase.listening || _phase == _VoiceChatPhase.speaking;
+          final isPulseActive =
+              _phase == _VoiceChatPhase.listening || _phase == _VoiceChatPhase.speaking;
 
           return SizedBox(
             width: w,
@@ -683,9 +731,9 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
                 // 3. Dynamic Speech Bubble Content Overlay
                 Positioned(
                   left: w * (84 / 512),
-                  top: h * (334 / 1024),
+                  top: h * (330 / 1024),
                   width: w * (344 / 512),
-                  height: h * (98 / 1024),
+                  height: h * (108 / 1024),
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                     decoration: BoxDecoration(
@@ -696,7 +744,7 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
                   ),
                 ),
 
-                // 4. Left Animated Waveform (active during user speech & AI TTS)
+                // 4. Left Animated Waveform (repaints without widget rebuilds)
                 Positioned(
                   left: w * (24 / 512),
                   top: h * (522 / 1024),
@@ -705,16 +753,18 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
                   child: IgnorePointer(
                     child: CustomPaint(
                       painter: _VoiceChatSideWavePainter(
-                        phase: _waveController.value * 2 * math.pi,
-                        amplitude: waveLevel,
+                        waveAnimation: _waveController,
+                        soundLevel: _soundLevel,
                         isLeft: true,
+                        isListening: _phase == _VoiceChatPhase.listening,
                         isSpeakingAi: _phase == _VoiceChatPhase.speaking,
+                        isThinking: _phase == _VoiceChatPhase.thinking,
                       ),
                     ),
                   ),
                 ),
 
-                // 5. Right Animated Waveform (active during user speech & AI TTS)
+                // 5. Right Animated Waveform (repaints without widget rebuilds)
                 Positioned(
                   left: w * (360 / 512),
                   top: h * (522 / 1024),
@@ -723,10 +773,12 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
                   child: IgnorePointer(
                     child: CustomPaint(
                       painter: _VoiceChatSideWavePainter(
-                        phase: _waveController.value * 2 * math.pi,
-                        amplitude: waveLevel,
+                        waveAnimation: _waveController,
+                        soundLevel: _soundLevel,
                         isLeft: false,
+                        isListening: _phase == _VoiceChatPhase.listening,
                         isSpeakingAi: _phase == _VoiceChatPhase.speaking,
+                        isThinking: _phase == _VoiceChatPhase.thinking,
                       ),
                     ),
                   ),
@@ -740,25 +792,36 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
                     width: w * (164 / 512),
                     height: h * (164 / 1024),
                     child: IgnorePointer(
-                      child: Container(
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: const Color(0xFF84E865).withValues(
-                              alpha: (0.25 + waveLevel * 0.55).clamp(0.0, 0.85),
-                            ),
-                            width: 2.5 + waveLevel * 2.5,
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: const Color(0xFF84E865).withValues(
-                                alpha: (0.15 + waveLevel * 0.30).clamp(0.0, 0.45),
+                      child: AnimatedBuilder(
+                        animation: Listenable.merge([_waveController, _soundLevel]),
+                        builder: (context, _) {
+                          final level = _phase == _VoiceChatPhase.listening
+                              ? _soundLevel.value
+                              : (0.48 +
+                                      0.34 * math.sin(_waveController.value * 4 * math.pi) +
+                                      0.14 * math.cos(_waveController.value * 6 * math.pi))
+                                  .clamp(0.2, 0.95);
+                          return Container(
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: const Color(0xFF84E865).withValues(
+                                  alpha: (0.25 + level * 0.55).clamp(0.0, 0.85),
+                                ),
+                                width: 2.5 + level * 2.5,
                               ),
-                              blurRadius: 14 + waveLevel * 10,
-                              spreadRadius: 2 + waveLevel * 3,
+                              boxShadow: [
+                                BoxShadow(
+                                  color: const Color(0xFF84E865).withValues(
+                                    alpha: (0.15 + level * 0.30).clamp(0.0, 0.45),
+                                  ),
+                                  blurRadius: 14 + level * 10,
+                                  spreadRadius: 2 + level * 3,
+                                ),
+                              ],
                             ),
-                          ],
-                        ),
+                          );
+                        },
                       ),
                     ),
                   ),
@@ -990,17 +1053,21 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
 }
 
 class _VoiceChatSideWavePainter extends CustomPainter {
-  final double phase;
-  final double amplitude;
+  final Animation<double> waveAnimation;
+  final ValueNotifier<double> soundLevel;
   final bool isLeft;
+  final bool isListening;
   final bool isSpeakingAi;
+  final bool isThinking;
 
   _VoiceChatSideWavePainter({
-    required this.phase,
-    required this.amplitude,
+    required this.waveAnimation,
+    required this.soundLevel,
     required this.isLeft,
+    required this.isListening,
     required this.isSpeakingAi,
-  });
+    required this.isThinking,
+  }) : super(repaint: Listenable.merge([waveAnimation, soundLevel]));
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1008,6 +1075,19 @@ class _VoiceChatSideWavePainter extends CustomPainter {
     final centerY = size.height / 2;
     final slotWidth = size.width / barCount;
     final barWidth = (slotWidth * 0.48).clamp(3.0, 6.0);
+    final phase = waveAnimation.value * 2 * math.pi;
+
+    final double amplitude;
+    if (isListening) {
+      amplitude = soundLevel.value;
+    } else if (isSpeakingAi) {
+      amplitude = (0.48 + 0.34 * math.sin(phase * 2.0) + 0.14 * math.cos(phase * 3.0))
+          .clamp(0.2, 0.95);
+    } else if (isThinking) {
+      amplitude = 0.18;
+    } else {
+      amplitude = 0.0;
+    }
 
     // Taper envelope so bars near center mic are taller and outer bars taper to dots
     const envelope = [0.22, 0.35, 0.55, 0.78, 0.98, 0.88, 0.68, 0.48, 0.30, 0.18];
@@ -1051,8 +1131,9 @@ class _VoiceChatSideWavePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _VoiceChatSideWavePainter oldDelegate) {
-    return oldDelegate.phase != phase ||
-        oldDelegate.amplitude != amplitude ||
-        oldDelegate.isSpeakingAi != isSpeakingAi;
+    return oldDelegate.isListening != isListening ||
+        oldDelegate.isSpeakingAi != isSpeakingAi ||
+        oldDelegate.isThinking != isThinking ||
+        oldDelegate.isLeft != isLeft;
   }
 }
