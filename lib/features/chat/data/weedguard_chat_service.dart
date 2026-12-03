@@ -1,4 +1,5 @@
-﻿import 'dart:convert';
+﻿import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -314,9 +315,208 @@ $greetingInstruction
     String? attachmentPath,
     String? attachmentName,
     String? attachmentType,
+    @visibleForTesting http.Client? client,
   }) async {
     final activeKey = await getEffectiveApiKey();
 
+    String? base64Image;
+    if (attachmentPath != null && attachmentPath.isNotEmpty) {
+      base64Image = await _encodeAttachmentAsJpegBase64(
+        attachmentPath,
+        attachmentType: attachmentType,
+      );
+    }
+
+    final messages = _buildMessagesPayload(
+      history: history,
+      userMessage: userMessage,
+      languageCode: languageCode,
+      isFirstMessage: isFirstMessage,
+      isVoiceMode: isVoiceMode,
+      attachmentName: attachmentName,
+      base64Image: base64Image,
+    );
+
+    final responseText = await _queryCloudModels(
+      messages,
+      activeKey,
+      models: base64Image != null ? _groqVisionModels : _groqModels,
+      maxTokens: isVoiceMode ? 110 : 280,
+      client: client,
+      postProcess: (raw) => cleanAiResponse(
+        raw,
+        isFirstMessage: isFirstMessage,
+        languageCode: languageCode,
+      ),
+    );
+    return responseText;
+  }
+
+  /// Streams spoken sentences over SSE (`stream: true`) for Voice Chat so TTS
+  /// can start speaking sentence 1 immediately while later sentences stream.
+  /// Strictly requires HTTP 200 OK; falls back across [_groqModels] on failure.
+  static Stream<String> streamVoiceMessage({
+    required List<ChatMessage> history,
+    required String userMessage,
+    String languageCode = 'en',
+    bool isFirstMessage = false,
+    @visibleForTesting http.Client? client,
+  }) async* {
+    final activeKey = await getEffectiveApiKey();
+    final groqKey = _resolveGroqKey(activeKey);
+    if (groqKey.isEmpty) {
+      throw Exception('AI API key is missing.');
+    }
+
+    final messages = _buildMessagesPayload(
+      history: history,
+      userMessage: userMessage,
+      languageCode: languageCode,
+      isFirstMessage: isFirstMessage,
+      isVoiceMode: true,
+    );
+
+    int? lastStatusCode;
+    Object? lastError;
+
+    for (final model in _groqModels) {
+      final ownsClient = client == null;
+      final activeClient = client ?? http.Client();
+      var emittedAny = false;
+
+      try {
+        final payload = <String, dynamic>{
+          'model': model,
+          'messages': messages,
+          'temperature': 0.2,
+          'max_tokens': 110,
+          'stream': true,
+        };
+        if (_isReasoningModel(model)) {
+          payload['reasoning_format'] = 'hidden';
+        }
+
+        final request = http.Request('POST', Uri.parse(_groqUrl))
+          ..headers['Content-Type'] = 'application/json'
+          ..headers['Authorization'] = 'Bearer $groqKey'
+          ..bodyBytes = utf8.encode(jsonEncode(payload));
+
+        final streamed = await activeClient.send(request).timeout(const Duration(seconds: 15));
+
+        if (streamed.statusCode != 200) {
+          lastStatusCode = streamed.statusCode;
+          debugPrint('[WeedGuardChat] SSE model "$model" failed with HTTP ${streamed.statusCode}. Falling back...');
+          continue;
+        }
+
+        final buffer = StringBuffer();
+        var insideThink = false;
+
+        await for (final line in utf8.decoder.bind(streamed.stream).transform(const LineSplitter())) {
+          final trimmedLine = line.trim();
+          if (!trimmedLine.startsWith('data:')) continue;
+          final data = trimmedLine.substring(5).trim();
+          if (data == '[DONE]') break;
+          if (data.isEmpty) continue;
+
+          try {
+            final decoded = jsonDecode(data) as Map<String, dynamic>;
+            final choices = decoded['choices'] as List?;
+            if (choices == null || choices.isEmpty) continue;
+            final delta = choices[0]['delta'] as Map<String, dynamic>?;
+            final token = delta?['content'] as String?;
+            if (token == null || token.isEmpty) continue;
+
+            buffer.write(token);
+            var current = buffer.toString();
+
+            // Strip <think>...</think> blocks if any model emits inline reasoning
+            if (current.contains('<think>')) {
+              insideThink = true;
+            }
+            if (insideThink) {
+              final endIdx = current.indexOf('</think>');
+              if (endIdx == -1) continue;
+              current = current.substring(endIdx + 8);
+              buffer
+                ..clear()
+                ..write(current);
+              insideThink = false;
+            }
+
+            // Emit complete sentences as soon as boundary punctuation arrives
+            while (true) {
+              final match = RegExp(r'[.!?।\n]+(?=\s|$)').firstMatch(current);
+              if (match == null) break;
+              final end = match.end;
+              final candidate = current.substring(0, end).trim();
+              final remainder = current.substring(end).trimLeft();
+              if (candidate.length >= 8) {
+                final cleaned = cleanAiResponse(
+                  candidate,
+                  isFirstMessage: isFirstMessage && !emittedAny,
+                  languageCode: languageCode,
+                );
+                if (cleaned.isNotEmpty) {
+                  emittedAny = true;
+                  yield cleaned;
+                }
+                current = remainder;
+                buffer
+                  ..clear()
+                  ..write(current);
+              } else {
+                break;
+              }
+            }
+          } catch (_) {
+            // Skip malformed SSE delta frame
+          }
+        }
+
+        final tail = buffer.toString().trim();
+        if (tail.isNotEmpty && !insideThink) {
+          final cleanedTail = cleanAiResponse(
+            tail,
+            isFirstMessage: isFirstMessage && !emittedAny,
+            languageCode: languageCode,
+          );
+          if (cleanedTail.isNotEmpty) {
+            emittedAny = true;
+            yield cleanedTail;
+          }
+        }
+
+        if (emittedAny) {
+          debugPrint('[WeedGuardChat] SSE model "$model" streamed with HTTP 200 OK.');
+          return;
+        }
+        debugPrint('[WeedGuardChat] SSE model "$model" returned HTTP 200 but empty stream. Falling back...');
+      } catch (e) {
+        lastError = e;
+        debugPrint('[WeedGuardChat] SSE model "$model" threw error: $e. Falling back...');
+        if (emittedAny) rethrow;
+      } finally {
+        if (ownsClient) activeClient.close();
+      }
+    }
+
+    throw Exception(
+      'All AI models failed to return HTTP 200 OK'
+      '${lastStatusCode != null ? ' (last status: $lastStatusCode)' : ''}'
+      '${lastError != null ? ' ($lastError)' : ''}.',
+    );
+  }
+
+  static List<Map<String, dynamic>> _buildMessagesPayload({
+    required List<ChatMessage> history,
+    required String userMessage,
+    required String languageCode,
+    required bool isFirstMessage,
+    required bool isVoiceMode,
+    String? attachmentName,
+    String? base64Image,
+  }) {
     final messages = <Map<String, dynamic>>[
       {
         'role': 'system',
@@ -328,7 +528,6 @@ $greetingInstruction
       },
     ];
 
-    // Maintain recent conversation history (last 8 messages) for ChatGPT-like multi-turn memory
     final filteredHistory = (history.isNotEmpty &&
             history.last.sender == MessageSender.user &&
             history.last.text == userMessage)
@@ -350,30 +549,27 @@ $greetingInstruction
             ? 'Analyze this uploaded weed report/file ($attachmentName). Identify the weed or key findings, safe removal/control methods, and precautions.'
             : 'Please help me with weed management.');
 
-    // Add current query with strict language enforcement and strict brevity requirement
     String apiUserPrompt = effectiveQuery;
     if (isVoiceMode) {
       if (languageCode == 'kn') {
-        apiUserPrompt = '$effectiveQuery\n\n[ಧ್ವನಿ ಸಂಭಾಷಣೆ ನಿಯಮ: ಬಳಕೆದಾರರು ಕನ್ನಡದಲ್ಲಿ ಮಾತನಾಡಿದ್ದಾರೆ. 100% ಕನ್ನಡ ಲಿಪಿಯಲ್ಲಿಯೇ ಕೇವಲ 1-2 ಚಿಕ್ಕ, ನೈಸರ್ಗಿಕ ವಾಕ್ಯಗಳಲ್ಲಿ (ಗರಿಷ್ಠ 25-35 ಪದಗಳು) ಉತ್ತರಿಸಿ. ಬುಲೆಟ್ ಪಾಯಿಂಟ್‌ಗಳು ಅಥವಾ ಮಾರ್ಕ್‌ಡೌನ್ ಬೇಡ.]';
+        apiUserPrompt =
+            '$effectiveQuery\n\n[ಧ್ವನಿ ಸಂಭಾಷಣೆ ನಿಯಮ: ಬಳಕೆದಾರರು ಕನ್ನಡದಲ್ಲಿ ಮಾತನಾಡಿದ್ದಾರೆ. 100% ಕನ್ನಡ ಲಿಪಿಯಲ್ಲಿಯೇ ಕೇವಲ 1-2 ಚಿಕ್ಕ, ನೈಸರ್ಗಿಕ ವಾಕ್ಯಗಳಲ್ಲಿ (ಗರಿಷ್ಠ 25-35 ಪದಗಳು) ಉತ್ತರಿಸಿ. ಬುಲೆಟ್ ಪಾಯಿಂಟ್‌ಗಳು ಅಥವಾ ಮಾರ್ಕ್‌ಡೌನ್ ಬೇಡ.]';
       } else if (languageCode == 'hi') {
-        apiUserPrompt = '$effectiveQuery\n\n[वॉइस चैट नियम: उपयोगकर्ता ने हिंदी में बात की है। 100% हिंदी देवनागरी लिपि में केवल 1-2 छोटे, स्पष्ट वाक्यों (अधिकतम 25-35 शब्द) में उत्तर दें। कोई बुलेट पॉइंट या लंबा विवरण न दें।]';
+        apiUserPrompt =
+            '$effectiveQuery\n\n[वॉइस चैट नियम: उपयोगकर्ता ने हिंदी में बात की है। 100% हिंदी देवनागरी लिपि में केवल 1-2 छोटे, स्पष्ट वाक्यों (अधिकतम 25-35 शब्द) में उत्तर दें। कोई बुलेट पॉइंट या लंबा विवरण न दें।]';
       } else {
-        apiUserPrompt = '$effectiveQuery\n\n[VOICE CHAT RULE: Detect the language the user actually spoke (even if transcribed as Kanglish/Kannada or Hinglish/Hindi in Latin letters). If they spoke Kannada, reply 100% in Kannada script. If they spoke Hindi, reply 100% in Hindi Devanagari. Otherwise reply in clear simple English. Keep it to 1-2 very short spoken sentences (25-35 words max), no markdown or bullets.]';
+        apiUserPrompt =
+            '$effectiveQuery\n\n[VOICE CHAT RULE: Detect the language the user actually spoke (even if transcribed as Kanglish/Kannada or Hinglish/Hindi in Latin letters). If they spoke Kannada, reply 100% in Kannada script. If they spoke Hindi, reply 100% in Hindi Devanagari. Otherwise reply in clear simple English. Keep it to 1-2 very short spoken sentences (25-35 words max), no markdown or bullets.]';
       }
     } else if (languageCode == 'kn') {
-      apiUserPrompt = '$effectiveQuery\n\n[ಕಡ್ಡಾಯ ನಿಯಮ: ಕೇವಲ 50-75 ಪದಗಳಲ್ಲಿ ಅತ್ಯಂತ ಸಂಕ್ಷಿಪ್ತವಾಗಿ ಉತ್ತರಿಸಿ. ದೀರ್ಘ ವಿವರಣೆ ನೀಡಬೇಡಿ. ನೇರ ಉತ್ತರ ಮತ್ತು 2-3 ಬುಲೆಟ್ ಪಾಯಿಂಟ್ಸ್ ಮಾತ್ರ.]';
+      apiUserPrompt =
+          '$effectiveQuery\n\n[ಕಡ್ಡಾಯ ನಿಯಮ: ಕೇವಲ 50-75 ಪದಗಳಲ್ಲಿ ಅತ್ಯಂತ ಸಂಕ್ಷಿಪ್ತವಾಗಿ ಉತ್ತರಿಸಿ. ದೀರ್ಘ ವಿವರಣೆ ನೀಡಬೇಡಿ. ನೇರ ಉತ್ತರ ಮತ್ತು 2-3 ಬುಲೆಟ್ ಪಾಯಿಂಟ್ಸ್ ಮಾತ್ರ.]';
     } else if (languageCode == 'hi') {
-      apiUserPrompt = '$effectiveQuery\n\n[अनिवार्य नियम: केवल 50-75 शब्दों में अत्यंत संक्षिप्त उत्तर दें। कोई लंबा विवरण न दें। केवल 1 सीधा उत्तर और 2-3 मुख्य बिंदु दें।]';
+      apiUserPrompt =
+          '$effectiveQuery\n\n[अनिवार्य नियम: केवल 50-75 शब्दों में अत्यंत संक्षिप्त उत्तर दें। कोई लंबा विवरण न दें। केवल 1 सीधा उत्तर और 2-3 मुख्य बिंदु दें।]';
     } else {
-      apiUserPrompt = '$effectiveQuery\n\n[STRICT INSTRUCTION: Keep your response ultra-concise, short and direct (50-75 words max). No lengthy descriptive paragraphs.]';
-    }
-
-    String? base64Image;
-    if (attachmentPath != null && attachmentPath.isNotEmpty) {
-      base64Image = await _encodeAttachmentAsJpegBase64(
-        attachmentPath,
-        attachmentType: attachmentType,
-      );
+      apiUserPrompt =
+          '$effectiveQuery\n\n[STRICT INSTRUCTION: Keep your response ultra-concise, short and direct (50-75 words max). No lengthy descriptive paragraphs.]';
     }
 
     if (base64Image != null) {
@@ -394,18 +590,15 @@ $greetingInstruction
       });
     }
 
-    final responseText = await _queryCloudModels(
-      messages,
-      activeKey,
-      models: base64Image != null ? _groqVisionModels : _groqModels,
-      maxTokens: isVoiceMode ? 110 : 280,
-      postProcess: (raw) => cleanAiResponse(
-        raw,
-        isFirstMessage: isFirstMessage,
-        languageCode: languageCode,
-      ),
-    );
-    return responseText;
+    return messages;
+  }
+
+  static String _resolveGroqKey(String activeKey) {
+    String groqKey = _envGroqKey.isNotEmpty ? _envGroqKey : _defaultGroqKey;
+    if (activeKey.isNotEmpty && (activeKey.startsWith('gsk_') || groqKey.isEmpty)) {
+      groqKey = activeKey;
+    }
+    return groqKey;
   }
 
   static Future<String?> _encodeAttachmentAsJpegBase64(
@@ -497,11 +690,9 @@ Translate the following agronomy response 100% into natural, clear $targetLang s
     List<String> models = _groqModels,
     int maxTokens = 280,
     String Function(String raw)? postProcess,
+    http.Client? client,
   }) async {
-    String groqKey = _envGroqKey.isNotEmpty ? _envGroqKey : _defaultGroqKey;
-    if (activeKey.isNotEmpty && (activeKey.startsWith('gsk_') || groqKey.isEmpty)) {
-      groqKey = activeKey;
-    }
+    final groqKey = _resolveGroqKey(activeKey);
 
     if (groqKey.isEmpty) {
       throw Exception('AI API key is missing.');
@@ -509,56 +700,62 @@ Translate the following agronomy response 100% into natural, clear $targetLang s
 
     int? lastStatusCode;
     Object? lastError;
+    final ownsClient = client == null;
+    final activeClient = client ?? http.Client();
 
-    for (final model in models) {
-      try {
-        final payload = <String, dynamic>{
-          'model': model,
-          'messages': messages,
-          'temperature': 0.2,
-          'max_tokens': maxTokens,
-        };
-        if (_isReasoningModel(model)) {
-          payload['reasoning_format'] = 'hidden';
-        }
+    try {
+      for (final model in models) {
+        try {
+          final payload = <String, dynamic>{
+            'model': model,
+            'messages': messages,
+            'temperature': 0.2,
+            'max_tokens': maxTokens,
+          };
+          if (_isReasoningModel(model)) {
+            payload['reasoning_format'] = 'hidden';
+          }
 
-        final response = await http
-            .post(
-              Uri.parse(_groqUrl),
-              headers: {
-                'Content-Type': 'application/json',
-                'Authorization': 'Bearer $groqKey',
-              },
-              body: utf8.encode(jsonEncode(payload)),
-            )
-            .timeout(const Duration(seconds: 15));
+          final response = await activeClient
+              .post(
+                Uri.parse(_groqUrl),
+                headers: {
+                  'Content-Type': 'application/json',
+                  'Authorization': 'Bearer $groqKey',
+                },
+                body: utf8.encode(jsonEncode(payload)),
+              )
+              .timeout(const Duration(seconds: 15));
 
-        if (response.statusCode == 200) {
-          final decoded = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
-          final choices = decoded['choices'] as List?;
-          if (choices != null && choices.isNotEmpty) {
-            final messageMap = choices[0]['message'] as Map<String, dynamic>?;
-            var content = messageMap?['content'] as String?;
-            if ((content == null || content.trim().isEmpty) && messageMap?['reasoning'] != null) {
-              content = messageMap!['reasoning'] as String?;
-            }
-            if (content != null && content.trim().isNotEmpty) {
-              final processed = postProcess != null ? postProcess(content) : content.trim();
-              if (processed.isNotEmpty) {
-                debugPrint('[WeedGuardChat] Model "$model" responded with HTTP 200 OK.');
-                return processed;
+          if (response.statusCode == 200) {
+            final decoded = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+            final choices = decoded['choices'] as List?;
+            if (choices != null && choices.isNotEmpty) {
+              final messageMap = choices[0]['message'] as Map<String, dynamic>?;
+              var content = messageMap?['content'] as String?;
+              if ((content == null || content.trim().isEmpty) && messageMap?['reasoning'] != null) {
+                content = messageMap!['reasoning'] as String?;
+              }
+              if (content != null && content.trim().isNotEmpty) {
+                final processed = postProcess != null ? postProcess(content) : content.trim();
+                if (processed.isNotEmpty) {
+                  debugPrint('[WeedGuardChat] Model "$model" responded with HTTP 200 OK.');
+                  return processed;
+                }
               }
             }
+            debugPrint('[WeedGuardChat] Model "$model" returned HTTP 200 but empty content. Falling back...');
+          } else {
+            lastStatusCode = response.statusCode;
+            debugPrint('[WeedGuardChat] Model "$model" failed with HTTP ${response.statusCode}. Falling back...');
           }
-          debugPrint('[WeedGuardChat] Model "$model" returned HTTP 200 but empty content. Falling back...');
-        } else {
-          lastStatusCode = response.statusCode;
-          debugPrint('[WeedGuardChat] Model "$model" failed with HTTP ${response.statusCode}. Falling back...');
+        } catch (e) {
+          lastError = e;
+          debugPrint('[WeedGuardChat] Model "$model" threw error: $e. Falling back...');
         }
-      } catch (e) {
-        lastError = e;
-        debugPrint('[WeedGuardChat] Model "$model" threw error: $e. Falling back...');
       }
+    } finally {
+      if (ownsClient) activeClient.close();
     }
 
     throw Exception(

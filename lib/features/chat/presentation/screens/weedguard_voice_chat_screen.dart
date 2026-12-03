@@ -505,21 +505,55 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
     });
 
     try {
-      final responseText = await WeedGuardChatService.sendMessage(
+      await _ttsHelper.startStreamingQueue();
+      final fullResponseBuffer = StringBuffer();
+      var startedSpeaking = false;
+
+      await for (final sentence in WeedGuardChatService.streamVoiceMessage(
         history: _conversationHistory,
         userMessage: query,
         languageCode: _activeLanguageCode,
         isFirstMessage: isFirstMessage,
-        isVoiceMode: true,
-      );
+      )) {
+        if (!mounted || _isDisposed || _sessionEpoch != submitEpoch) {
+          await _ttsHelper.stop(suppressCancelCallback: true);
+          return;
+        }
+
+        if (fullResponseBuffer.isNotEmpty) {
+          fullResponseBuffer.write(' ');
+        }
+        fullResponseBuffer.write(sentence);
+
+        if (RegExp(r'[\u0C80-\u0CFF]').hasMatch(sentence)) {
+          _activeLanguageCode = 'kn';
+        } else if (RegExp(r'[\u0900-\u097F]').hasMatch(sentence)) {
+          _activeLanguageCode = 'hi';
+        }
+
+        _speakSessionEpoch = submitEpoch;
+        if (!startedSpeaking) {
+          startedSpeaking = true;
+        }
+        setState(() {
+          _aiResponseText = fullResponseBuffer.toString();
+          _setPhase(_VoiceChatPhase.speaking);
+        });
+
+        await _ttsHelper.enqueueSentence(
+          sentence,
+          fallbackLanguageCode: _activeLanguageCode,
+        );
+      }
 
       if (!mounted || _isDisposed || _sessionEpoch != submitEpoch) return;
 
-      if (RegExp(r'[\u0C80-\u0CFF]').hasMatch(responseText)) {
-        _activeLanguageCode = 'kn';
-      } else if (RegExp(r'[\u0900-\u097F]').hasMatch(responseText)) {
-        _activeLanguageCode = 'hi';
+      final responseText = fullResponseBuffer.toString().trim();
+      if (responseText.isEmpty) {
+        throw Exception('Empty streamed response.');
       }
+
+      _ttsHelper.markStreamComplete();
 
       final aiMsg = ChatMessage(
         id: 'ai_${DateTime.now().millisecondsSinceEpoch}',
@@ -527,33 +561,19 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
         sender: MessageSender.ai,
       );
 
-      _speakSessionEpoch = submitEpoch;
       setState(() {
         _conversationHistory.add(aiMsg);
-        _aiResponseText = responseText;
-        _setPhase(_VoiceChatPhase.speaking);
       });
 
       widget.onTurnCompleted?.call(userMsg, aiMsg);
-      await _speakResponse(responseText, submitEpoch);
     } catch (_) {
       if (!mounted || _isDisposed || _sessionEpoch != submitEpoch) return;
+      await _ttsHelper.stop(suppressCancelCallback: true);
       setState(() {
         _recognizedText = '';
         _setPhase(_VoiceChatPhase.idle);
         _errorText = 'AI service unavailable (HTTP 200 OK required). Tap mic to retry.';
       });
-    }
-  }
-
-  Future<void> _speakResponse(String text, int epoch) async {
-    if (_isDisposed || _sessionEpoch != epoch) return;
-    try {
-      await _ttsHelper.speak(text, fallbackLanguageCode: _activeLanguageCode);
-    } catch (_) {
-      if (mounted && !_isDisposed && _sessionEpoch == epoch) {
-        setState(() => _setPhase(_VoiceChatPhase.idle));
-      }
     }
   }
 

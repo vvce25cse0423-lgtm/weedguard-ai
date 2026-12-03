@@ -6,14 +6,26 @@ import 'package:flutter_tts/flutter_tts.dart';
 class NaturalTtsHelper {
   final FlutterTts tts = FlutterTts();
   final Map<String, Map<String, String>> _selectedVoices = {};
+  final List<({String text, String lang})> _queue = [];
+
   bool _initialized = false;
   bool _suppressCancel = false;
+  bool _isSpeakingQueued = false;
+  bool _streamComplete = true;
+
+  void Function()? _onComplete;
+  void Function(dynamic msg)? _onError;
+  void Function()? _onCancel;
 
   Future<void> init({
     void Function()? onComplete,
     void Function(dynamic msg)? onError,
     void Function()? onCancel,
   }) async {
+    _onComplete = onComplete;
+    _onError = onError;
+    _onCancel = onCancel;
+
     if (!_initialized) {
       try {
         await tts.setSpeechRate(0.47);
@@ -23,11 +35,31 @@ class NaturalTtsHelper {
       _initialized = true;
     }
 
-    tts.setCompletionHandler(onComplete ?? () {});
-    tts.setErrorHandler(onError ?? (_) {});
+    tts.setCompletionHandler(() {
+      if (_queue.isNotEmpty) {
+        final next = _queue.removeAt(0);
+        _speakSingle(next.text, fallbackLanguageCode: next.lang, stopFirst: false);
+        return;
+      }
+      _isSpeakingQueued = false;
+      if (_streamComplete) {
+        _onComplete?.call();
+      }
+    });
+
+    tts.setErrorHandler((msg) {
+      _queue.clear();
+      _isSpeakingQueued = false;
+      _streamComplete = true;
+      _onError?.call(msg);
+    });
+
     tts.setCancelHandler(() {
       if (_suppressCancel) return;
-      onCancel?.call();
+      _queue.clear();
+      _isSpeakingQueued = false;
+      _streamComplete = true;
+      _onCancel?.call();
     });
 
     await cacheNaturalVoices();
@@ -35,6 +67,12 @@ class NaturalTtsHelper {
 
   /// Clears platform-channel closures when a screen is disposed.
   void clearHandlers() {
+    _onComplete = null;
+    _onError = null;
+    _onCancel = null;
+    _queue.clear();
+    _isSpeakingQueued = false;
+    _streamComplete = true;
     tts.setCompletionHandler(() {});
     tts.setErrorHandler((_) {});
     tts.setCancelHandler(() {});
@@ -97,14 +135,58 @@ class NaturalTtsHelper {
     } catch (_) {}
   }
 
-  /// Detects language from [text] (falling back to [fallbackLanguageCode])
-  /// and speaks it cleanly using the cached natural voice.
+  /// Prepares a new streaming TTS session where sentences arrive incrementally.
+  Future<void> startStreamingQueue() async {
+    await stop(suppressCancelCallback: true);
+    _queue.clear();
+    _isSpeakingQueued = false;
+    _streamComplete = false;
+  }
+
+  /// Enqueues a streamed sentence for immediate sequential playback.
+  Future<void> enqueueSentence(
+    String sentence, {
+    required String fallbackLanguageCode,
+  }) async {
+    final cleaned = _cleanForSpeech(sentence);
+    if (cleaned.isEmpty) return;
+
+    if (!_isSpeakingQueued && _queue.isEmpty) {
+      _isSpeakingQueued = true;
+      await _speakSingle(cleaned, fallbackLanguageCode: fallbackLanguageCode, stopFirst: false);
+    } else {
+      _queue.add((text: cleaned, lang: fallbackLanguageCode));
+    }
+  }
+
+  /// Marks that no more sentences will arrive for the current stream.
+  void markStreamComplete() {
+    _streamComplete = true;
+    if (!_isSpeakingQueued && _queue.isEmpty) {
+      _onComplete?.call();
+    }
+  }
+
+  /// Speaks a single complete message immediately (cancelling any prior queue).
   Future<void> speak(String text, {required String fallbackLanguageCode}) async {
-    _suppressCancel = true;
-    try {
-      await tts.stop();
-    } catch (_) {}
-    _suppressCancel = false;
+    _queue.clear();
+    _streamComplete = true;
+    _isSpeakingQueued = true;
+    await _speakSingle(text, fallbackLanguageCode: fallbackLanguageCode, stopFirst: true);
+  }
+
+  Future<void> _speakSingle(
+    String text, {
+    required String fallbackLanguageCode,
+    required bool stopFirst,
+  }) async {
+    if (stopFirst) {
+      _suppressCancel = true;
+      try {
+        await tts.stop();
+      } catch (_) {}
+      _suppressCancel = false;
+    }
 
     var lang = fallbackLanguageCode;
     if (RegExp(r'[\u0C80-\u0CFF]').hasMatch(text)) {
@@ -129,7 +211,22 @@ class NaturalTtsHelper {
     await tts.setSpeechRate(0.47);
     await tts.setPitch(1.03);
 
-    final cleanText = text
+    final cleanText = _cleanForSpeech(text);
+    if (cleanText.isNotEmpty) {
+      await tts.speak(cleanText);
+    } else if (_queue.isNotEmpty) {
+      final next = _queue.removeAt(0);
+      await _speakSingle(next.text, fallbackLanguageCode: next.lang, stopFirst: false);
+    } else {
+      _isSpeakingQueued = false;
+      if (_streamComplete) {
+        _onComplete?.call();
+      }
+    }
+  }
+
+  String _cleanForSpeech(String text) {
+    return text
         .replaceAll('*', '')
         .replaceAll('#', '')
         .replaceAll('•', '')
@@ -137,13 +234,12 @@ class NaturalTtsHelper {
         .replaceAll('/', ', ')
         .replaceAll(RegExp(r'\s+'), ' ')
         .trim();
-
-    if (cleanText.isNotEmpty) {
-      await tts.speak(cleanText);
-    }
   }
 
   Future<void> stop({bool suppressCancelCallback = false}) async {
+    _queue.clear();
+    _isSpeakingQueued = false;
+    _streamComplete = true;
     _suppressCancel = suppressCancelCallback;
     try {
       await tts.stop();
