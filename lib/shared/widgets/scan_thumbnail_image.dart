@@ -82,6 +82,20 @@ class _ScanThumbnailImageState extends State<ScanThumbnailImage> {
     }
   }
 
+  String _resolveRemoteUrl(String rawUrl) {
+    if (_signedUrl != null) return _signedUrl!;
+    const publicPrefix = '/storage/v1/object/public/';
+    if (rawUrl.contains(publicPrefix) && _authHeadersFor(rawUrl) != null) {
+      return rawUrl.replaceFirst(publicPrefix, '/storage/v1/object/authenticated/');
+    }
+    return rawUrl;
+  }
+
+  String _stableCacheKey(String rawUrl) {
+    final q = rawUrl.indexOf('?');
+    return q == -1 ? rawUrl : rawUrl.substring(0, q);
+  }
+
   Map<String, String>? _authHeadersFor(String url) {
     if (!url.contains('/storage/v1/object/')) return null;
     try {
@@ -171,32 +185,55 @@ class _ScanThumbnailImageState extends State<ScanThumbnailImage> {
     final direct = _checkDirectFile(widget.imageUrl);
     final activeFile = direct ?? _resolvedFile;
 
+    final int? memW = (widget.width != null && widget.width!.isFinite)
+        ? (widget.width! * 2).round().clamp(64, 1024)
+        : null;
+    final int? memH = (widget.height != null && widget.height!.isFinite)
+        ? (widget.height! * 2).round().clamp(64, 1024)
+        : null;
+
     Widget content;
     if (activeFile != null && activeFile.existsSync()) {
       content = Image.file(
         activeFile,
         width: widget.width,
         height: widget.height,
+        cacheWidth: memW,
+        cacheHeight: memH,
         fit: widget.fit,
         errorBuilder: (_, __, ___) => _buildPlaceholder(),
       );
     } else if (widget.imageUrl != null &&
         widget.imageUrl!.isNotEmpty &&
         widget.imageUrl!.startsWith('http')) {
-      final remoteUrl = _signedUrl ?? widget.imageUrl!;
+      final remoteUrl = _resolveRemoteUrl(widget.imageUrl!);
       content = CachedNetworkImage(
         imageUrl: remoteUrl,
+        cacheKey: _stableCacheKey(widget.imageUrl!),
         httpHeaders: _signedUrl == null ? _authHeadersFor(remoteUrl) : null,
         width: widget.width,
         height: widget.height,
+        memCacheWidth: memW,
+        memCacheHeight: memH,
         fit: widget.fit,
-        placeholder: (_, __) => _buildPlaceholder(),
+        placeholder: (_, __) => Center(
+          child: SizedBox(
+            width: 18,
+            height: 18,
+            child: CircularProgressIndicator(
+              strokeWidth: 2,
+              color: const Color(0xFF2D6A4F).withValues(alpha: 0.6),
+            ),
+          ),
+        ),
         errorWidget: (_, __, ___) {
           if (_resolvedFile != null && _resolvedFile!.existsSync()) {
             return Image.file(
               _resolvedFile!,
               width: widget.width,
               height: widget.height,
+              cacheWidth: memW,
+              cacheHeight: memH,
               fit: widget.fit,
               errorBuilder: (_, __, ___) => _buildPlaceholder(),
             );

@@ -330,45 +330,90 @@ class _AnalysisResultsScreenState extends State<_AnalysisResultsScreen> {
                     child: _DetectedWeedTypes(result: widget.result),
                   ),
                   const SizedBox(height: 20),
-                  // Herbicide recommendations
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
-                    child: _HerbicideRecommendations(result: widget.result),
-                  ),
-                  const SizedBox(height: 16),
-
-                  // Feature 2: Precision ROI & Chemical Savings
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: RoiSavingsCard(
-                      weedCount: widget.result.weedCount,
-                      averageConfidence: widget.result.averageConfidence,
+                  if (widget.result.weedCount > 0) ...[
+                    // Herbicide recommendations
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
+                      child: _HerbicideRecommendations(result: widget.result),
                     ),
-                  ),
-                  const SizedBox(height: 16),
+                    const SizedBox(height: 16),
 
-                  // Feature 3: Organic & Bio-Weed Management Alternatives
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: OrganicManagementCard(
-                      weeds: widget.result.detections
-                          .where((d) => !d.isCrop)
-                          .map((d) => d.label)
-                          .toSet()
-                          .toList(),
+                    // Feature 2: Precision ROI & Chemical Savings
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: RoiSavingsCard(
+                        weedCount: widget.result.weedCount,
+                        averageConfidence: widget.result.averageConfidence,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 16),
+                    const SizedBox(height: 16),
 
-                  // Feature 6: Weed Growth Timeline & Resistance Tracker
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: ResistanceTrackerWidget(
-                      baselineWeedCount: widget.result.weedCount + 8,
-                      currentWeedCount: widget.result.weedCount,
+                    // Feature 3: Organic & Bio-Weed Management Alternatives
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: OrganicManagementCard(
+                        weeds: widget.result.detections
+                            .where((d) => !d.isCrop)
+                            .map((d) => d.label)
+                            .toSet()
+                            .toList(),
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 24),
+                    const SizedBox(height: 16),
+
+                    // Feature 6: Weed Growth Timeline & Resistance Tracker
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: ResistanceTrackerWidget(
+                        baselineWeedCount: widget.result.weedCount + 8,
+                        currentWeedCount: widget.result.weedCount,
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+                  ] else ...[
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                      child: Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFE8F5E9),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: const Color(0xFFA5D6A7)),
+                        ),
+                        child: const Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(Icons.verified_rounded, color: Color(0xFF2E7D32), size: 24),
+                            SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'No Weeds Detected — No Spraying Needed',
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w700,
+                                      color: Color(0xFF1B5E20),
+                                    ),
+                                  ),
+                                  SizedBox(height: 4),
+                                  Text(
+                                    'Your field looks clean and healthy. No herbicides or chemical treatments are recommended for this scan.',
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      color: Color(0xFF2E7D32),
+                                      height: 1.4,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -903,10 +948,15 @@ class _HerbicideRecommendations extends StatelessWidget {
   const _HerbicideRecommendations({required this.result});
 
   static const _cropKeywords = [
-    'maize', 'corn', 'rice', 'wheat', 'barley', 'sorghum', 'millet', 'oats',
-    'cotton', 'sugarcane', 'tobacco', 'soybean', 'soya', 'chickpea', 'pea', 'bean', 'groundnut',
-    'sunflower', 'mustard', 'canola', 'tomato', 'potato', 'onion', 'garlic', 'cabbage', 'chili',
-    'banana', 'apple', 'mango', 'coffee', 'tea', 'zea', 'oryza', 'triticum', 'glycine', 'gossypium', 'crop'
+    'maize', 'corn', 'rice', 'paddy', 'wheat', 'barley', 'sorghum', 'millet', 'oats', 'rye', 'triticale',
+    'cotton', 'sugarcane', 'tobacco', 'jute', 'flax', 'hemp',
+    'soybean', 'soya', 'chickpea', 'gram', 'lentil', 'pea', 'bean', 'pigeon pea', 'groundnut', 'peanut',
+    'sunflower', 'mustard', 'canola', 'rapeseed', 'sesame', 'safflower', 'linseed',
+    'tomato', 'potato', 'onion', 'garlic', 'cabbage', 'cauliflower', 'broccoli', 'carrot', 'chili',
+    'pepper', 'eggplant', 'brinjal', 'okra', 'cucumber', 'pumpkin', 'gourd', 'spinach', 'lettuce',
+    'banana', 'apple', 'mango', 'citrus', 'orange', 'lemon', 'grapes', 'coffee', 'tea', 'rubber', 'coconut', 'oil palm',
+    'zea', 'oryza', 'triticum', 'glycine', 'gossypium', 'solanum', 'crop', 'cultivated',
+    'healthy', 'no weed', 'weed-free', 'clean',
   ];
 
   bool _isDetectionCrop(WeedDetection d) {
@@ -1103,6 +1153,7 @@ class _HerbicideRecommendations extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (result.weedCount <= 0) return const SizedBox.shrink();
     final weeds = result.detections.where((d) => !_isDetectionCrop(d)).toList();
     if (weeds.isEmpty) return const SizedBox.shrink();
 
