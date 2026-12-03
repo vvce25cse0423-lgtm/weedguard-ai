@@ -28,10 +28,12 @@ class WeedGuardChatService {
   static const List<String> _groqModels = [
     'qwen/qwen3.8-27b',             // Tier 1 Primary: 0.17s latency, vision + text, Kannada/Hindi fluency
     'llama-3.3-70b-versatile',      // Tier 2 Fallback: Meta Llama 3.3 70B versatile model
-    'openai/gpt-oss-120b',          // Tier 3 Fallback: OpenAI 120B ChatGPT open weights, flagship agronomic reasoning
-    'openai/gpt-oss-20b',           // Tier 4 Fallback: OpenAI 20B ultra-fast 1,000 tps conversational engine
-    'meta-llama/llama-4-scout-17b-16e-instruct', // Tier 5 Fallback: Meta Llama 4 Scout 17B
-    'llama-3.1-8b-instant',         // Tier 6 Fallback: Meta Llama 3.1 8B instant model
+    'moonshotai/kimi-k2-instruct',  // Tier 3 Fallback: Moonshot Kimi K2 1T MoE, strong multilingual & reasoning
+    'openai/gpt-oss-120b',          // Tier 4 Fallback: OpenAI 120B ChatGPT open weights, flagship agronomic reasoning
+    'openai/gpt-oss-20b',           // Tier 5 Fallback: OpenAI 20B ultra-fast 1,000 tps conversational engine
+    'meta-llama/llama-4-scout-17b-16e-instruct', // Tier 6 Fallback: Meta Llama 4 Scout 17B
+    'groq/compound-mini',           // Tier 7 Fallback: Groq Compound Mini agentic model
+    'llama-3.1-8b-instant',         // Tier 8 Fallback: Meta Llama 3.1 8B instant model
   ];
 
   static const List<String> _groqVisionModels = [
