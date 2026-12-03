@@ -24,13 +24,32 @@ class ScanRepository {
     return 'local_user';
   }
 
-  Future<String?> uploadScanImage(File imageFile, String fieldId) async {
+  Future<String?> uploadScanImage(
+    File imageFile,
+    String fieldId, {
+    String? scanId,
+  }) async {
     try {
       final user = _client.auth.currentUser;
-      if (user == null) return null;
-      final ext = imageFile.path.split('.').last;
-      final path = '${user.id}/$fieldId/${const Uuid().v4()}.$ext';
-      await _client.storage.from(AppConstants.scanImagesBucket).upload(path, imageFile);
+      if (user == null || !imageFile.existsSync()) return null;
+      final ext = imageFile.path.contains('.')
+          ? imageFile.path.split('.').last.toLowerCase()
+          : 'jpg';
+      final contentType = switch (ext) {
+        'png' => 'image/png',
+        'webp' => 'image/webp',
+        _ => 'image/jpeg',
+      };
+      final safeField = fieldId.isNotEmpty ? fieldId : 'direct_scans';
+      final fileName = (scanId != null && scanId.isNotEmpty)
+          ? '$scanId.$ext'
+          : '${const Uuid().v4()}.$ext';
+      final path = '${user.id}/$safeField/$fileName';
+      await _client.storage.from(AppConstants.scanImagesBucket).upload(
+            path,
+            imageFile,
+            fileOptions: FileOptions(upsert: true, contentType: contentType),
+          );
       return _client.storage.from(AppConstants.scanImagesBucket).getPublicUrl(path);
     } catch (_) {
       return null;
@@ -151,15 +170,33 @@ class ScanRepository {
       await prefs.setString(_localScansKey, jsonEncode(list));
     } catch (_) {}
 
-    // 2. Best-effort Supabase sync
+    // 2. Best-effort Supabase sync (upload local image so reinstalls keep the photo)
     try {
       final user = _client.auth.currentUser;
       if (user != null) {
+        String? remoteImageUrl = effectiveImageUrl;
+        if (remoteImageUrl != null &&
+            remoteImageUrl.isNotEmpty &&
+            !remoteImageUrl.startsWith('http')) {
+          final clean = normalizeLocalPath(remoteImageUrl) ?? remoteImageUrl;
+          final localFile = File(clean);
+          if (localFile.existsSync()) {
+            final uploaded = await uploadScanImage(
+              localFile,
+              effectiveFieldId.isNotEmpty ? effectiveFieldId : 'direct_scans',
+              scanId: effectiveScanId,
+            );
+            if (uploaded != null && uploaded.startsWith('http')) {
+              remoteImageUrl = uploaded;
+            }
+          }
+        }
+
         await _client.from('scans').upsert({
           'id': effectiveScanId,
           if (effectiveFieldId.isNotEmpty) 'field_id': effectiveFieldId,
           'user_id': user.id,
-          'image_url': effectiveImageUrl,
+          'image_url': remoteImageUrl,
           'weed_count': result.weedCount,
           'average_confidence': result.averageConfidence,
           'severity': result.severity.dbValue,

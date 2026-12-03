@@ -1,6 +1,9 @@
 import 'dart:io';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../core/constants/app_constants.dart';
 
 String? normalizeLocalPath(String? raw) {
   if (raw == null || raw.isEmpty) return null;
@@ -47,7 +50,9 @@ class ScanThumbnailImage extends StatefulWidget {
 
 class _ScanThumbnailImageState extends State<ScanThumbnailImage> {
   File? _resolvedFile;
+  String? _signedUrl;
   bool _isCheckingDisk = false;
+  bool _triedSignedUrl = false;
 
   @override
   void initState() {
@@ -67,12 +72,48 @@ class _ScanThumbnailImageState extends State<ScanThumbnailImage> {
   void didUpdateWidget(ScanThumbnailImage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.imageUrl != widget.imageUrl || oldWidget.createdAt != widget.createdAt) {
+      _signedUrl = null;
+      _triedSignedUrl = false;
       final direct = _checkDirectFile(widget.imageUrl);
       if (direct != null) {
         _resolvedFile = direct;
       }
       _tryResolveImage();
     }
+  }
+
+  Map<String, String>? _authHeadersFor(String url) {
+    if (!url.contains('/storage/v1/object/')) return null;
+    try {
+      final token = Supabase.instance.client.auth.currentSession?.accessToken;
+      if (token != null && token.isNotEmpty) {
+        return {'Authorization': 'Bearer $token'};
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<void> _tryCreateSignedUrl(String rawUrl) async {
+    if (_triedSignedUrl) return;
+    _triedSignedUrl = true;
+    const marker = '/${AppConstants.scanImagesBucket}/';
+    final idx = rawUrl.indexOf(marker);
+    if (idx == -1) return;
+    var objectPath = rawUrl.substring(idx + marker.length);
+    final queryIdx = objectPath.indexOf('?');
+    if (queryIdx != -1) {
+      objectPath = objectPath.substring(0, queryIdx);
+    }
+    if (objectPath.isEmpty) return;
+
+    try {
+      final signed = await Supabase.instance.client.storage
+          .from(AppConstants.scanImagesBucket)
+          .createSignedUrl(objectPath, 3600);
+      if (mounted && signed.isNotEmpty) {
+        setState(() => _signedUrl = signed);
+      }
+    } catch (_) {}
   }
 
   File? _checkDirectFile(String? raw) {
@@ -142,12 +183,15 @@ class _ScanThumbnailImageState extends State<ScanThumbnailImage> {
     } else if (widget.imageUrl != null &&
         widget.imageUrl!.isNotEmpty &&
         widget.imageUrl!.startsWith('http')) {
-      content = Image.network(
-        widget.imageUrl!,
+      final remoteUrl = _signedUrl ?? widget.imageUrl!;
+      content = CachedNetworkImage(
+        imageUrl: remoteUrl,
+        httpHeaders: _signedUrl == null ? _authHeadersFor(remoteUrl) : null,
         width: widget.width,
         height: widget.height,
         fit: widget.fit,
-        errorBuilder: (_, __, ___) {
+        placeholder: (_, __) => _buildPlaceholder(),
+        errorWidget: (_, __, ___) {
           if (_resolvedFile != null && _resolvedFile!.existsSync()) {
             return Image.file(
               _resolvedFile!,
@@ -156,6 +200,11 @@ class _ScanThumbnailImageState extends State<ScanThumbnailImage> {
               fit: widget.fit,
               errorBuilder: (_, __, ___) => _buildPlaceholder(),
             );
+          }
+          if (!_triedSignedUrl) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) _tryCreateSignedUrl(widget.imageUrl!);
+            });
           }
           return _buildPlaceholder();
         },
