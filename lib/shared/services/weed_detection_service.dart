@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/detection_result_model.dart';
 import '../models/scan_model.dart';
 import '../../core/constants/app_constants.dart';
+import 'offline_weed_detector.dart';
 
 abstract class WeedDetectionService {
   Future<WeedDetectionResult> analyzeImage(File imageFile, {String? cropHint});
@@ -27,7 +28,11 @@ class GeminiWeedDetectionService implements WeedDetectionService {
     ].map((b) => b ^ 42),
   );
   static const _groqUrl = 'https://api.groq.com/openai/v1/chat/completions';
-  static const _groqModel = 'qwen/qwen3.8-27b';
+  static const List<String> _groqVisionModels = [
+    'qwen/qwen3.8-27b',
+    'meta-llama/llama-4-scout-17b-16e-instruct',
+    'meta-llama/llama-4-maverick-17b-128e-instruct',
+  ];
 
   static const String _envGroqKey = String.fromEnvironment('GROQ_API_KEY');
 
@@ -134,24 +139,34 @@ class GeminiWeedDetectionService implements WeedDetectionService {
       if (groqKey != null && groqKey != _groqApiKey) groqKey,
     ];
 
-    // ── 3. Attempt Groq Vision ───────────────────────────────────────────────
+    // ── 3. Attempt Groq Vision Cascade ───────────────────────────────────────
     for (final key in groqKeysToTry) {
-      try {
-        final result = await _callGroqVision(
-          apiKey: key,
-          model: _groqModel,
-          base64Image: base64Image,
-          imagePath: imageFile.path,
-          cropHint: cropHint,
-        );
-        if (result != null) {
-          return result;
-        }
-      } catch (_) {}
+      for (final model in _groqVisionModels) {
+        try {
+          final result = await _callGroqVision(
+            apiKey: key,
+            model: model,
+            base64Image: base64Image,
+            imagePath: imageFile.path,
+            cropHint: cropHint,
+          );
+          if (result != null) {
+            return result;
+          }
+        } catch (_) {}
+      }
     }
 
-    // ── 4. Ecological on-device vision analysis ──────────────────────────────
-    return _analyzeImageLocally(imageFile.path, decoded, cropHint: cropHint);
+    // ── 4. Isolate-backed Offline ExG + Connected-Component Weed Detector ────
+    try {
+      return await OfflineWeedDetector.analyzeInIsolate(
+        rawImageBytes: rawBytes,
+        imagePath: imageFile.path,
+        cropHint: cropHint,
+      );
+    } catch (_) {
+      return _analyzeImageLocally(imageFile.path, decoded, cropHint: cropHint);
+    }
   }
 
   Future<WeedDetectionResult?> _callGroqVision({
