@@ -33,6 +33,7 @@ class _VoicePitchWaveformSheetState extends State<VoicePitchWaveformSheet>
   double _normalizedSoundLevel = 0.0;
   String _recognizedText = '';
   late String _activeLanguageCode;
+  List<stt.LocaleName> _availableLocales = [];
   Timer? _silenceTimer;
 
   @override
@@ -109,6 +110,7 @@ class _VoicePitchWaveformSheetState extends State<VoicePitchWaveformSheet>
       }
 
       if (_isSpeechInitialized) {
+        _availableLocales = await _speech.locales();
         await _startListeningWithAutoDetect();
       }
     } catch (_) {
@@ -118,14 +120,33 @@ class _VoicePitchWaveformSheetState extends State<VoicePitchWaveformSheet>
     }
   }
 
-  Future<void> _startListeningWithAutoDetect() async {
-    // Choose appropriate initial locale based on app context
-    String targetLocale = 'en_IN';
-    if (_activeLanguageCode == 'kn') {
-      targetLocale = 'kn_IN';
-    } else if (_activeLanguageCode == 'hi') {
-      targetLocale = 'hi_IN';
+  String _resolveLocaleId(String langCode) {
+    final fallbackLocale = switch (langCode) {
+      'kn' => 'kn_IN',
+      'hi' => 'hi_IN',
+      _ => 'en_IN',
+    };
+    if (_availableLocales.isEmpty) return fallbackLocale;
+
+    final preferredPrefixes = switch (langCode) {
+      'kn' => ['kn_in', 'kn-in', 'kn'],
+      'hi' => ['hi_in', 'hi-in', 'hi'],
+      _ => ['en_in', 'en-in', 'en_us', 'en-us', 'en'],
+    };
+
+    for (final prefix in preferredPrefixes) {
+      for (final loc in _availableLocales) {
+        final id = loc.localeId.toLowerCase();
+        if (id == prefix || id.startsWith('${prefix}_') || id.startsWith('$prefix-')) {
+          return loc.localeId;
+        }
+      }
     }
+    return fallbackLocale;
+  }
+
+  Future<void> _startListeningWithAutoDetect() async {
+    final targetLocale = _resolveLocaleId(_activeLanguageCode);
 
     try {
       setState(() {
@@ -214,8 +235,8 @@ class _VoicePitchWaveformSheetState extends State<VoicePitchWaveformSheet>
     if (knScore > hiScore && knScore > 0) return 'kn';
     if (hiScore > knScore && hiScore > 0) return 'hi';
 
-    // 4. Default to English for Latin queries
-    return 'en';
+    // 4. Preserve active language if no other script/keywords matched
+    return _activeLanguageCode;
   }
 
   String _getLanguageDisplayName(String code) {

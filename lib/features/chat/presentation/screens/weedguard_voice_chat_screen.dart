@@ -264,11 +264,14 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
     }
   }
 
-  String? _resolveLocaleId(String langCode) {
+  String _resolveLocaleId(String langCode) {
+    final fallbackLocale = switch (langCode) {
+      'kn' => 'kn_IN',
+      'hi' => 'hi_IN',
+      _ => 'en_IN',
+    };
     if (_availableLocales.isEmpty) {
-      if (langCode == 'kn') return 'kn_IN';
-      if (langCode == 'hi') return 'hi_IN';
-      return 'en_IN';
+      return fallbackLocale;
     }
 
     final preferredPrefixes = switch (langCode) {
@@ -285,7 +288,7 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
         }
       }
     }
-    return null;
+    return fallbackLocale;
   }
 
   void _handleSilentSttEnd(int epoch) {
@@ -340,7 +343,7 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
       }
       if (!_isSpeechInitialized || _isDisposed || _sessionEpoch != myEpoch) return;
 
-      final targetLocale = allowRetry ? _resolveLocaleId(_activeLanguageCode) : null;
+      final targetLocale = _resolveLocaleId(_activeLanguageCode);
 
       _soundLevel.value = 0.0;
       if (mounted) {
@@ -455,7 +458,9 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
 
     if (knScore > hiScore && knScore > 0) return 'kn';
     if (hiScore > knScore && hiScore > 0) return 'hi';
-    return 'en';
+    // Keep the currently selected language (e.g., 'kn' or 'hi') instead of
+    // forcing 'en' when STT returns partial or transliterated Latin text.
+    return _activeLanguageCode;
   }
 
   void _scheduleAutoSubmit(int epoch) {
