@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 import '../../data/natural_tts_helper.dart';
 import '../../data/weedguard_chat_service.dart';
@@ -81,8 +83,86 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
       duration: const Duration(milliseconds: 1200),
     );
 
+    if (_conversationHistory.isEmpty) {
+      _restoreLatestVoiceHistory();
+    }
     _initTts();
     _requestPermissionAndStart();
+  }
+
+  Future<void> _restoreLatestVoiceHistory() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getBool('weedguard_active_chat_cleared') == true) return;
+      final raw = prefs.getString('weedguard_chat_history_v1');
+      if (raw == null || raw.isEmpty) return;
+      final historyList = jsonDecode(raw) as List<dynamic>;
+      if (historyList.isEmpty) return;
+      final latest = historyList.first as Map<String, dynamic>;
+      final msgsJson = latest['messages'] as List<dynamic>? ?? [];
+      if (msgsJson.isEmpty) return;
+
+      final restored = msgsJson
+          .map((m) {
+            final map = m as Map<String, dynamic>;
+            return ChatMessage(
+              id: map['id'] as String? ??
+                  'restored_${DateTime.now().millisecondsSinceEpoch}',
+              text: map['text'] as String? ?? '',
+              sender: (map['isUser'] as bool? ?? false)
+                  ? MessageSender.user
+                  : MessageSender.ai,
+              isError: map['isError'] as bool? ?? false,
+            );
+          })
+          .where((m) => !m.isError && m.text.trim().isNotEmpty)
+          .toList();
+
+      if (mounted && !_isDisposed && restored.isNotEmpty && _conversationHistory.isEmpty) {
+        setState(() {
+          _conversationHistory.addAll(restored);
+        });
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _saveVoiceSessionToHistory() async {
+    if (_conversationHistory.isEmpty) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString('weedguard_chat_history_v1');
+      List<dynamic> historyList = [];
+      if (raw != null) {
+        historyList = jsonDecode(raw) as List<dynamic>;
+      }
+      final firstUserMsg = _conversationHistory.firstWhere(
+        (m) => m.sender == MessageSender.user,
+        orElse: () => _conversationHistory.first,
+      );
+      final title = firstUserMsg.text.length > 50
+          ? '${firstUserMsg.text.substring(0, 48)}...'
+          : firstUserMsg.text;
+      final session = {
+        'id': 'sess_${DateTime.now().millisecondsSinceEpoch}',
+        'title': title,
+        'timestamp': DateTime.now().toIso8601String(),
+        'messages': _conversationHistory
+            .map((m) => {
+                  'id': m.id,
+                  'text': m.text,
+                  'isUser': m.sender == MessageSender.user,
+                  'isError': m.isError,
+                })
+            .toList(),
+      };
+      historyList.removeWhere((item) => item['title'] == title);
+      historyList.insert(0, session);
+      if (historyList.length > 25) {
+        historyList = historyList.sublist(0, 25);
+      }
+      await prefs.setString('weedguard_chat_history_v1', jsonEncode(historyList));
+      await prefs.setBool('weedguard_active_chat_cleared', false);
+    } catch (_) {}
   }
 
   void _setPhase(_VoiceChatPhase nextPhase) {
@@ -570,7 +650,11 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
         _conversationHistory.add(aiMsg);
       });
 
-      widget.onTurnCompleted?.call(userMsg, aiMsg);
+      if (widget.onTurnCompleted != null) {
+        widget.onTurnCompleted!.call(userMsg, aiMsg);
+      } else {
+        _saveVoiceSessionToHistory();
+      }
     } catch (_) {
       if (!mounted || _isDisposed || _sessionEpoch != submitEpoch) return;
       await _ttsHelper.stop(suppressCancelCallback: true);

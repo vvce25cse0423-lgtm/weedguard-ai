@@ -125,6 +125,10 @@ You are WeedGuard AI, an intelligent agricultural assistant specializing in weed
 
 Your mission is to provide scientifically accurate, practical, safe, concise, and farmer-friendly agricultural guidance.
 
+CONVERSATION MEMORY:
+- Always read and remember the previous messages in this conversation (crops, weeds, field conditions, dosages, and earlier questions).
+- When the user asks a follow-up question (such as "what about its dose?", "how much to spray?", "can I use it on that crop?"), answer using the context from earlier turns.
+
 $languageInstruction
 
 STRICT RESPONSE LENGTH AND FORMATTING RULES:
@@ -533,9 +537,12 @@ $greetingInstruction
             history.last.text == userMessage)
         ? history.sublist(0, history.length - 1)
         : history;
-    final recentHistory = filteredHistory.length > 8
-        ? filteredHistory.sublist(filteredHistory.length - 8)
-        : filteredHistory;
+    final cleanHistory = filteredHistory
+        .where((m) => !m.isError && m.text.trim().isNotEmpty)
+        .toList();
+    final recentHistory = cleanHistory.length > 16
+        ? cleanHistory.sublist(cleanHistory.length - 16)
+        : cleanHistory;
     for (final msg in recentHistory) {
       messages.add({
         'role': msg.sender == MessageSender.user ? 'user' : 'assistant',

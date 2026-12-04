@@ -73,6 +73,47 @@ class _AskWeedGuardChatScreenState extends ConsumerState<AskWeedGuardChatScreen>
     super.initState();
     _activeLanguageCode = ref.read(localeProvider).languageCode;
     _initTts();
+    if (widget.initialQuery == null || widget.initialQuery!.trim().isEmpty) {
+      _restoreLatestSessionIfAvailable();
+    }
+  }
+
+  Future<void> _restoreLatestSessionIfAvailable() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getBool('weedguard_active_chat_cleared') == true) return;
+      final raw = prefs.getString('weedguard_chat_history_v1');
+      if (raw == null || raw.isEmpty) return;
+      final historyList = jsonDecode(raw) as List<dynamic>;
+      if (historyList.isEmpty) return;
+      final latest = historyList.first as Map<String, dynamic>;
+      final msgsJson = latest['messages'] as List<dynamic>? ?? [];
+      if (msgsJson.isEmpty) return;
+
+      final restored = msgsJson
+          .map((m) {
+            final map = m as Map<String, dynamic>;
+            return ChatMessage(
+              id: map['id'] as String? ??
+                  'restored_${DateTime.now().millisecondsSinceEpoch}',
+              text: map['text'] as String? ?? '',
+              sender: (map['isUser'] as bool? ?? false)
+                  ? MessageSender.user
+                  : MessageSender.ai,
+              isError: map['isError'] as bool? ?? false,
+            );
+          })
+          .where((m) => m.text.trim().isNotEmpty)
+          .toList();
+
+      if (mounted && restored.isNotEmpty && _messages.isEmpty) {
+        setState(() {
+          _messages.addAll(restored);
+          _showChatView = true;
+        });
+        _scrollToBottom();
+      }
+    } catch (_) {}
   }
 
   Future<void> _translateExistingMessages(String targetLang) async {
@@ -306,6 +347,7 @@ class _AskWeedGuardChatScreenState extends ConsumerState<AskWeedGuardChatScreen>
         historyList = historyList.sublist(0, 25);
       }
       await prefs.setString('weedguard_chat_history_v1', jsonEncode(historyList));
+      await prefs.setBool('weedguard_active_chat_cleared', false);
     } catch (_) {}
   }
 
@@ -359,6 +401,9 @@ class _AskWeedGuardChatScreenState extends ConsumerState<AskWeedGuardChatScreen>
   void _clearChat() {
     HapticFeedback.mediumImpact();
     _tts.stop();
+    SharedPreferences.getInstance()
+        .then((prefs) => prefs.setBool('weedguard_active_chat_cleared', true))
+        .catchError((_) => false);
     setState(() {
       _currentlySpeakingId = null;
       _messages.clear();
