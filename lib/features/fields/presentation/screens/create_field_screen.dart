@@ -49,7 +49,11 @@ class _CreateFieldScreenState extends State<CreateFieldScreen> {
       final repo = FieldsRepository(Supabase.instance.client);
       _existingField = await repo.getField(widget.fieldId!);
       _nameCtrl.text = _existingField!.name;
-      _cropType = _existingField!.cropType;
+      final existingCrop = _existingField!.cropType.trim();
+      final matchedCrop = _cropTypes.where(
+        (c) => c.toLowerCase() == existingCrop.toLowerCase(),
+      );
+      _cropType = matchedCrop.isNotEmpty ? matchedCrop.first : 'Other';
       if (_existingField!.areHectares != null) _areaCtrl.text = _existingField!.areHectares!.toString();
       if (_existingField!.locationLabel != null) _locationCtrl.text = _existingField!.locationLabel!;
       if (_existingField!.notes != null) _notesCtrl.text = _existingField!.notes!;

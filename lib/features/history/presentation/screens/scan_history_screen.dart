@@ -77,10 +77,11 @@ class _ScanHistoryScreenState extends ConsumerState<ScanHistoryScreen> {
                 Container(
                   color: Theme.of(context).cardColor,
                   padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-                  child: Row(children: [
-                    Expanded(
-                      child: Container(
-                        height: 38,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        height: 40,
                         decoration: BoxDecoration(
                           color: Theme.of(context).scaffoldBackgroundColor,
                           borderRadius: BorderRadius.circular(10),
@@ -93,25 +94,35 @@ class _ScanHistoryScreenState extends ConsumerState<ScanHistoryScreen> {
                             hintText: '${l10n.scanHistory}...',
                             hintStyle: const TextStyle(fontSize: 13, color: Color(0xFF9E9E9E)),
                             prefixIcon: const Icon(Icons.search, size: 18, color: Color(0xFF9E9E9E)),
+                            filled: false,
                             border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
                             contentPadding: const EdgeInsets.symmetric(vertical: 10),
                           ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    _FilterChip(label: l10n.low, color: const Color(0xFF388E3C),
-                      selected: _filterSeverity == SeverityLevel.low,
-                      onTap: () => setState(() => _filterSeverity = _filterSeverity == SeverityLevel.low ? null : SeverityLevel.low)),
-                    const SizedBox(width: 4),
-                    _FilterChip(label: l10n.moderate, color: const Color(0xFFF57F17),
-                      selected: _filterSeverity == SeverityLevel.moderate,
-                      onTap: () => setState(() => _filterSeverity = _filterSeverity == SeverityLevel.moderate ? null : SeverityLevel.moderate)),
-                    const SizedBox(width: 4),
-                    _FilterChip(label: l10n.high, color: const Color(0xFFC62828),
-                      selected: _filterSeverity == SeverityLevel.high,
-                      onTap: () => setState(() => _filterSeverity = _filterSeverity == SeverityLevel.high ? null : SeverityLevel.high)),
-                  ]),
+                      const SizedBox(height: 8),
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            _FilterChip(label: l10n.low, color: const Color(0xFF388E3C),
+                              selected: _filterSeverity == SeverityLevel.low,
+                              onTap: () => setState(() => _filterSeverity = _filterSeverity == SeverityLevel.low ? null : SeverityLevel.low)),
+                            const SizedBox(width: 6),
+                            _FilterChip(label: l10n.moderate, color: const Color(0xFFF57F17),
+                              selected: _filterSeverity == SeverityLevel.moderate,
+                              onTap: () => setState(() => _filterSeverity = _filterSeverity == SeverityLevel.moderate ? null : SeverityLevel.moderate)),
+                            const SizedBox(width: 6),
+                            _FilterChip(label: l10n.high, color: const Color(0xFFC62828),
+                              selected: _filterSeverity == SeverityLevel.high,
+                              onTap: () => setState(() => _filterSeverity = _filterSeverity == SeverityLevel.high ? null : SeverityLevel.high)),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
                 Expanded(
                   child: filtered.isEmpty
