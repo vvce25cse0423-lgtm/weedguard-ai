@@ -159,9 +159,10 @@ class _CreateFieldScreenState extends State<CreateFieldScreen> {
   @override
   Widget build(BuildContext context) {
     final screenWidth = MediaQuery.of(context).size.width;
-    // In add_field_template.png (531x1024), the card starts at y=148px.
-    final cardTopInHeader = screenWidth * (148.0 / 531.0);
-    final overlapOffset = 180.0 - cardTopInHeader;
+    // Show only the top "Add Field" banner from add_field_template.png so its
+    // baked-in "Field information" / "Field name" template text is never visible.
+    final headerHeight = (screenWidth * 0.23).clamp(105.0, 140.0);
+    const overlapOffset = 14.0;
 
     return Scaffold(
       backgroundColor: const Color(0xFFF6FBF7),
@@ -174,7 +175,7 @@ class _CreateFieldScreenState extends State<CreateFieldScreen> {
                   child: Stack(
                     children: [
                       Container(
-                        height: 180,
+                        height: headerHeight,
                         width: double.infinity,
                         decoration: const BoxDecoration(
                           image: DecorationImage(
@@ -235,12 +236,7 @@ class _CreateFieldScreenState extends State<CreateFieldScreen> {
                                 icon: Icons.spa_outlined,
                                 child: TextFormField(
                                   controller: _nameCtrl,
-                                  decoration: InputDecoration(
-                                    hintText: AppLocalizations.of(context).enterFieldName,
-                                    border: InputBorder.none,
-                                    isDense: true,
-                                    contentPadding: EdgeInsets.zero,
-                                  ),
+                                  decoration: _cleanInputDecoration(AppLocalizations.of(context).enterFieldName),
                                   validator: (v) => (v == null || v.trim().isEmpty) ? AppLocalizations.of(context).fieldNameReq : null,
                                 ),
                               ),
@@ -268,12 +264,7 @@ class _CreateFieldScreenState extends State<CreateFieldScreen> {
                                 child: TextFormField(
                                   controller: _areaCtrl,
                                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                                  decoration: InputDecoration(
-                                    hintText: AppLocalizations.of(context).enterArea,
-                                    border: InputBorder.none,
-                                    isDense: true,
-                                    contentPadding: EdgeInsets.zero,
-                                  ),
+                                  decoration: _cleanInputDecoration(AppLocalizations.of(context).enterArea),
                                   validator: (v) {
                                     if (v != null && v.isNotEmpty && double.tryParse(v) == null) return 'Enter a valid number';
                                     return null;
@@ -310,12 +301,7 @@ class _CreateFieldScreenState extends State<CreateFieldScreen> {
                                 ),
                                 child: TextFormField(
                                   controller: _locationCtrl,
-                                  decoration: InputDecoration(
-                                    hintText: AppLocalizations.of(context).locationLabel,
-                                    border: InputBorder.none,
-                                    isDense: true,
-                                    contentPadding: EdgeInsets.zero,
-                                  ),
+                                  decoration: _cleanInputDecoration(AppLocalizations.of(context).locationLabel),
                                 ),
                               ),
                             ],
@@ -350,12 +336,7 @@ class _CreateFieldScreenState extends State<CreateFieldScreen> {
                                 child: TextFormField(
                                   controller: _notesCtrl,
                                   maxLines: 3,
-                                  decoration: InputDecoration(
-                                    hintText: AppLocalizations.of(context).addNotesHint,
-                                    border: InputBorder.none,
-                                    isDense: true,
-                                    contentPadding: EdgeInsets.zero,
-                                  ),
+                                  decoration: _cleanInputDecoration(AppLocalizations.of(context).addNotesHint),
                                 ),
                               ),
                             ],
@@ -475,6 +456,21 @@ class _CreateFieldScreenState extends State<CreateFieldScreen> {
     );
   }
 
+  InputDecoration _cleanInputDecoration(String hintText) {
+    return InputDecoration(
+      hintText: hintText,
+      filled: false,
+      border: InputBorder.none,
+      enabledBorder: InputBorder.none,
+      focusedBorder: InputBorder.none,
+      errorBorder: InputBorder.none,
+      focusedErrorBorder: InputBorder.none,
+      disabledBorder: InputBorder.none,
+      isDense: true,
+      contentPadding: EdgeInsets.zero,
+    );
+  }
+
   Widget _buildInputField({
     required String label,
     required IconData icon,
@@ -488,9 +484,8 @@ class _CreateFieldScreenState extends State<CreateFieldScreen> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         decoration: BoxDecoration(
-          color: const Color(0xFFF9FCF9),
+          color: const Color(0xFFF6F8F6),
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: const Color(0xFFE2EFE3)),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
