@@ -129,7 +129,7 @@ Your mission is to provide scientifically accurate, practical, safe, concise, an
 CONVERSATION MEMORY:
 - Always read and remember the previous messages in this conversation (crops, weeds, field conditions, dosages, and earlier questions).
 - When the user asks a follow-up question (such as "what about its dose?", "how much to spray?", "can I use it on that crop?"), answer using the context from earlier turns.
-${(farmContext != null && farmContext.trim().isNotEmpty) ? '\nFARMER FIELD & SCAN CONTEXT:\n${farmContext.trim()}\n- Use this live farm data when the farmer asks about "my field", "my crop", or "my last scan".\n' : ''}
+${(farmContext != null && farmContext.trim().isNotEmpty) ? '\nFARMER FIELD, SCAN & WEATHER CONTEXT:\n${farmContext.trim()}\n- Use this live farm and weather data when the farmer asks about "my field", "my crop", "my last scan", "weather", "rain", or "spraying today".\n' : ''}
 
 $languageInstruction
 

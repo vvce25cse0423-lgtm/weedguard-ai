@@ -3,11 +3,14 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
+import 'package:http/http.dart' as http;
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../../core/constants/app_constants.dart';
 import '../../../../shared/data/offline_agronomy_kb.dart';
 import '../../../fields/data/fields_repository.dart';
 import '../../../scanner/data/scan_repository.dart';
@@ -101,18 +104,28 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
   }
 
   Future<void> _loadFarmContext() async {
+    final parts = <String>[];
+    double? fieldLat;
+    double? fieldLon;
+
     try {
       final client = Supabase.instance.client;
       final fields = await FieldsRepository(client).getFields();
       final scans = await ScanRepository(client).getAllScans();
 
-      final parts = <String>[];
       if (fields.isNotEmpty) {
         final fieldSummaries = fields
             .take(5)
             .map((f) => '${f.name} (${f.cropType}${f.areHectares != null ? ', ${f.areHectares} ha' : ''})')
             .join('; ');
         parts.add('Saved fields: $fieldSummaries.');
+        for (final f in fields) {
+          if (f.latitude != null && f.longitude != null) {
+            fieldLat = f.latitude;
+            fieldLon = f.longitude;
+            break;
+          }
+        }
       }
       if (scans.isNotEmpty) {
         final latest = scans.first;
@@ -122,14 +135,84 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
           '${latest.priorityZone != null ? ', priority zone ${latest.priorityZone}' : ''}.',
         );
       }
-      if (mounted && !_isDisposed && parts.isNotEmpty) {
-        setState(() {
-          _farmContext = parts.join(' ');
-        });
-      }
     } catch (_) {
       // Ignore when offline or Supabase isn't initialized in tests
     }
+
+    // Fetch live local weather for the user's GPS or saved field coordinates
+    try {
+      final weatherSummary = await _fetchLiveWeatherSummary(
+        fallbackLat: fieldLat,
+        fallbackLon: fieldLon,
+      );
+      if (weatherSummary != null) {
+        parts.add(weatherSummary);
+      }
+    } catch (_) {}
+
+    if (mounted && !_isDisposed && parts.isNotEmpty) {
+      setState(() {
+        _farmContext = parts.join(' ');
+      });
+    }
+  }
+
+  Future<String?> _fetchLiveWeatherSummary({
+    double? fallbackLat,
+    double? fallbackLon,
+  }) async {
+    double? lat;
+    double? lon;
+    try {
+      final perm = await Geolocator.checkPermission();
+      if (perm == LocationPermission.whileInUse || perm == LocationPermission.always) {
+        final lastPos = await Geolocator.getLastKnownPosition();
+        if (lastPos != null) {
+          lat = lastPos.latitude;
+          lon = lastPos.longitude;
+        } else {
+          final pos = await Geolocator.getCurrentPosition(
+            desiredAccuracy: LocationAccuracy.medium,
+            timeLimit: const Duration(seconds: 4),
+          );
+          lat = pos.latitude;
+          lon = pos.longitude;
+        }
+      }
+    } catch (_) {}
+
+    final effectiveLat = lat ?? fallbackLat ?? 12.9716;
+    final effectiveLon = lon ?? fallbackLon ?? 77.5946;
+    final uri = Uri.parse(
+      'https://api.openweathermap.org/data/2.5/weather'
+      '?lat=$effectiveLat&lon=$effectiveLon&appid=${AppConstants.openWeatherApiKey}&units=metric',
+    );
+    final res = await http.get(uri).timeout(const Duration(seconds: 5));
+    if (res.statusCode != 200) return null;
+
+    final data = jsonDecode(res.body) as Map<String, dynamic>;
+    final main = data['main'] as Map<String, dynamic>?;
+    final wind = data['wind'] as Map<String, dynamic>?;
+    final weatherList = data['weather'] as List<dynamic>?;
+    final city = (data['name'] as String?)?.trim();
+    final temp = (main?['temp'] as num?)?.toDouble();
+    final humidity = (main?['humidity'] as num?)?.toInt();
+    final windMs = (wind?['speed'] as num?)?.toDouble() ?? 0.0;
+    final windKmh = (windMs * 3.6).round();
+    final condition = weatherList != null && weatherList.isNotEmpty
+        ? ((weatherList.first as Map<String, dynamic>)['description'] as String? ?? 'clear')
+        : 'clear';
+
+    final isRainy = condition.toLowerCase().contains('rain') ||
+        condition.toLowerCase().contains('drizzle') ||
+        condition.toLowerCase().contains('thunderstorm');
+    final sprayNote = isRainy
+        ? 'Not ideal for spraying due to rain'
+        : (windKmh > 15 ? 'High wind — avoid spraying to prevent drift' : 'Good calm conditions for spraying');
+
+    return 'Live local weather${city != null && city.isNotEmpty ? ' in $city' : ''}: '
+        '${temp != null ? '${temp.toStringAsFixed(1)}°C' : 'N/A'}, $condition, '
+        'humidity ${humidity ?? 0}%, wind $windKmh km/h ($sprayNote).';
   }
 
   Future<void> _restoreLatestVoiceHistory() async {
@@ -940,9 +1023,9 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
           : lang == 'hi'
               ? 'आपके खेत खोल रहा हूँ।'
               : 'Opening your fields.';
-    } else if (RegExp(r'\b(open weather|check weather|spray window)\b').hasMatch(q) ||
-        q.contains('ಹವಾಮಾನ ತೋರಿಸಿ') ||
-        q.contains('मौसम दिखाओ')) {
+    } else if (RegExp(r'\b(open weather|open weather screen|show weather screen)\b').hasMatch(q) ||
+        q.contains('ಹವಾಮಾನ ಪರದೆ ತೆರೆಯಿರಿ') ||
+        q.contains('मौसम स्क्रीन खोलो')) {
       routeTarget = '/weather';
       speakText = lang == 'kn'
           ? 'ಹವಾಮಾನ ಮಾಹಿತಿಯನ್ನು ತೆರೆಯುತ್ತಿದ್ದೇನೆ.'
