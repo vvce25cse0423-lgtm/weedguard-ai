@@ -1841,37 +1841,29 @@ class _AskWeedGuardChatScreenState extends ConsumerState<AskWeedGuardChatScreen>
                           Navigator.of(context).pop();
                         },
                       ),
-                      Container(
-                        padding: const EdgeInsets.all(2),
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: Colors.white,
-                          boxShadow: [
-                            BoxShadow(
-                              color: const Color(0xFF1B4332).withValues(alpha: 0.16),
-                              blurRadius: 8,
-                              offset: const Offset(0, 2),
+                      ClipOval(
+                        child: SizedBox(
+                          width: 34,
+                          height: 34,
+                          child: Transform.scale(
+                            scale: 1.28,
+                            child: Image.asset(
+                              'assets/images/app_icon.png',
+                              fit: BoxFit.cover,
                             ),
-                          ],
-                        ),
-                        child: ClipOval(
-                          child: Image.asset(
-                            'assets/images/app_icon.png',
-                            width: 34,
-                            height: 34,
-                            fit: BoxFit.cover,
                           ),
                         ),
                       ),
-                      const SizedBox(width: 10),
+                      const SizedBox(width: 8),
                       const Expanded(
                         child: Text(
                           'WeedGuard AI',
                           style: TextStyle(
-                            fontSize: 18,
+                            fontSize: 16.5,
                             fontWeight: FontWeight.w800,
                             color: Color(0xFF1B4332),
                           ),
+                          maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
@@ -1929,13 +1921,11 @@ class _AskWeedGuardChatScreenState extends ConsumerState<AskWeedGuardChatScreen>
                         Container(
                           width: 78,
                           height: 78,
-                          padding: const EdgeInsets.all(4),
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: Colors.white,
                             boxShadow: [
                               BoxShadow(
-                                color: const Color(0xFF2D6A4F).withValues(alpha: 0.22),
+                                color: const Color(0xFF2D6A4F).withValues(alpha: 0.24),
                                 blurRadius: 20,
                                 spreadRadius: 2,
                                 offset: const Offset(0, 6),
@@ -1943,9 +1933,12 @@ class _AskWeedGuardChatScreenState extends ConsumerState<AskWeedGuardChatScreen>
                             ],
                           ),
                           child: ClipOval(
-                            child: Image.asset(
-                              'assets/images/app_icon.png',
-                              fit: BoxFit.cover,
+                            child: Transform.scale(
+                              scale: 1.28,
+                              child: Image.asset(
+                                'assets/images/app_icon.png',
+                                fit: BoxFit.cover,
+                              ),
                             ),
                           ),
                         ),
@@ -2025,7 +2018,7 @@ class _AskWeedGuardChatScreenState extends ConsumerState<AskWeedGuardChatScreen>
                             const SizedBox(width: 12),
                             Expanded(
                               child: _buildRealisticActionCard(
-                                icon: Icons.eco_outlined,
+                                icon: Icons.tips_and_updates_outlined,
                                 title: 'Farming\nTips',
                                 accentColor: const Color(0xFF6A1B9A),
                                 tintColor: const Color(0xFFF3E5F5),
