@@ -1237,9 +1237,9 @@ class _EmptyScansCard extends StatelessWidget {
           // Target only the "Scan now >" button pill in the placeholder:
           // x: 40% -> 83%, y: 67% -> 87%
           final btnLeft = width * 0.40;
-          final btnRight = width * 0.17;
-          final btnTop = (width / (1869 / 842)) * 0.67;
-          final btnHeight = (width / (1869 / 842)) * 0.20;
+          final btnRight = width * 0.16;
+          final btnTop = (width / (1824 / 688)) * 0.69;
+          final btnHeight = (width / (1824 / 688)) * 0.26;
 
           return Stack(
             children: [
