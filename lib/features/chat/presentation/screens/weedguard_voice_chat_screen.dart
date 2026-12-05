@@ -3,9 +3,14 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../../shared/data/offline_agronomy_kb.dart';
+import '../../../fields/data/fields_repository.dart';
+import '../../../scanner/data/scan_repository.dart';
 import '../../data/natural_tts_helper.dart';
 import '../../data/weedguard_chat_service.dart';
 import '../../models/chat_message_model.dart';
@@ -54,6 +59,9 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
   bool _isStartingListening = false;
   bool _querySubmitted = false;
   bool _exitAfterSpeech = false;
+  bool _autoListenAfterSpeech = true;
+  double _speechSpeedMultiplier = 1.0;
+  String? _farmContext;
 
   /// Monotonic epoch incremented on every phase/session transition so stale
   /// async STT, TTS, timer, and API callbacks are safely discarded.
@@ -87,8 +95,41 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
     if (_conversationHistory.isEmpty) {
       _restoreLatestVoiceHistory();
     }
+    _loadFarmContext();
     _initTts();
     _requestPermissionAndStart();
+  }
+
+  Future<void> _loadFarmContext() async {
+    try {
+      final client = Supabase.instance.client;
+      final fields = await FieldsRepository(client).getFields();
+      final scans = await ScanRepository(client).getAllScans();
+
+      final parts = <String>[];
+      if (fields.isNotEmpty) {
+        final fieldSummaries = fields
+            .take(5)
+            .map((f) => '${f.name} (${f.cropType}${f.areHectares != null ? ', ${f.areHectares} ha' : ''})')
+            .join('; ');
+        parts.add('Saved fields: $fieldSummaries.');
+      }
+      if (scans.isNotEmpty) {
+        final latest = scans.first;
+        parts.add(
+          'Latest scan: ${latest.weedCount} weeds detected, severity ${latest.severity.name}'
+          '${latest.cropName != null ? ', crop ${latest.cropName}' : ''}'
+          '${latest.priorityZone != null ? ', priority zone ${latest.priorityZone}' : ''}.',
+        );
+      }
+      if (mounted && !_isDisposed && parts.isNotEmpty) {
+        setState(() {
+          _farmContext = parts.join(' ');
+        });
+      }
+    } catch (_) {
+      // Ignore when offline or Supabase isn't initialized in tests
+    }
   }
 
   Future<void> _restoreLatestVoiceHistory() async {
@@ -194,6 +235,7 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
         setState(() {
           _setPhase(_VoiceChatPhase.idle);
         });
+        if (!_autoListenAfterSpeech) return;
         _restartTimer?.cancel();
         // Allow Android AudioManager to release TTS audio focus before starting SpeechRecognizer
         _restartTimer = Timer(const Duration(milliseconds: 650), () {
@@ -643,6 +685,10 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
       await _ttsHelper.speak(farewell, fallbackLanguageCode: detectedLang);
       return;
     }
+
+    // Check for hands-free voice navigation / action commands
+    final handledCommand = await _tryHandleVoiceCommand(query, detectedLang, submitEpoch);
+    if (handledCommand) return;
     final isFirstMessage = _conversationHistory.where((m) => m.sender == MessageSender.user).isEmpty;
 
     final userMsg = ChatMessage(
@@ -668,6 +714,7 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
         userMessage: query,
         languageCode: _activeLanguageCode,
         isFirstMessage: isFirstMessage,
+        farmContext: _farmContext,
       )) {
         if (!mounted || _isDisposed || _sessionEpoch != submitEpoch) {
           await _ttsHelper.stop(suppressCancelCallback: true);
@@ -726,12 +773,26 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
       }
     } catch (_) {
       if (!mounted || _isDisposed || _sessionEpoch != submitEpoch) return;
-      await _ttsHelper.stop(suppressCancelCallback: true);
+      // Offline / poor-network fallback using bundled agronomy knowledge base
+      final offlineReply = _buildOfflineFallbackResponse(query, _activeLanguageCode);
+      final aiMsg = ChatMessage(
+        id: 'ai_offline_${DateTime.now().millisecondsSinceEpoch}',
+        text: offlineReply,
+        sender: MessageSender.ai,
+      );
+      _speakSessionEpoch = submitEpoch;
       setState(() {
-        _recognizedText = '';
-        _setPhase(_VoiceChatPhase.idle);
-        _errorText = 'AI service unavailable (HTTP 200 OK required). Tap mic to retry.';
+        _aiResponseText = offlineReply;
+        _conversationHistory.add(aiMsg);
+        _setPhase(_VoiceChatPhase.speaking);
+        _errorText = null;
       });
+      if (widget.onTurnCompleted != null) {
+        widget.onTurnCompleted!.call(userMsg, aiMsg);
+      } else {
+        _saveVoiceSessionToHistory();
+      }
+      await _ttsHelper.speak(offlineReply, fallbackLanguageCode: _activeLanguageCode);
     }
   }
 
@@ -806,6 +867,237 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
     }
   }
 
+  Future<bool> _tryHandleVoiceCommand(String query, String lang, int submitEpoch) async {
+    final q = query.trim().toLowerCase();
+    if (q.isEmpty) return false;
+
+    String? routeTarget;
+    String? speakText;
+
+    if (RegExp(r'\b(switch to kannada|speak kannada|kannada mode)\b').hasMatch(q) ||
+        q.contains('ಕನ್ನಡದಲ್ಲಿ ಮಾತಾಡಿ') ||
+        q.contains('ಕನ್ನಡಕ್ಕೆ ಬದಲಿಸಿ')) {
+      await _switchSpokenLanguage('kn');
+      return true;
+    }
+    if (RegExp(r'\b(switch to hindi|speak hindi|hindi mode)\b').hasMatch(q) ||
+        q.contains('हिंदी में बात') ||
+        q.contains('हिन्दी में बात')) {
+      await _switchSpokenLanguage('hi');
+      return true;
+    }
+    if (RegExp(r'\b(switch to english|speak english|english mode)\b').hasMatch(q)) {
+      await _switchSpokenLanguage('en');
+      return true;
+    }
+
+    if (RegExp(r'\b(clear chat|new chat|start fresh|reset chat)\b').hasMatch(q) ||
+        q.contains('ಹೊಸ ಚಾಟ್') ||
+        q.contains('नई चैट')) {
+      _conversationHistory.clear();
+      SharedPreferences.getInstance()
+          .then((p) => p.setBool('weedguard_active_chat_cleared', true))
+          .catchError((_) => false);
+      speakText = lang == 'kn'
+          ? 'ಹೊಸ ಸಂಭಾಷಣೆ ಪ್ರಾರಂಭಿಸಲಾಗಿದೆ. ದಯವಿಟ್ಟು ಕೇಳಿ!'
+          : lang == 'hi'
+              ? 'नई बातचीत शुरू हो गई है। कृपया पूछें!'
+              : 'Started a fresh conversation. How can I help?';
+      _speakSessionEpoch = submitEpoch;
+      setState(() {
+        _aiResponseText = speakText!;
+        _recognizedText = '';
+        _setPhase(_VoiceChatPhase.speaking);
+      });
+      await _ttsHelper.speak(speakText, fallbackLanguageCode: lang);
+      return true;
+    }
+
+    if (RegExp(r'\b(open scanner|scan field|scan weed|open camera)\b').hasMatch(q) ||
+        q.contains('ಸ್ಕ್ಯಾನ್ ತೆರೆಯಿರಿ') ||
+        q.contains('स्कैन खोलो')) {
+      routeTarget = '/scanner';
+      speakText = lang == 'kn'
+          ? 'ಸ್ಕ್ಯಾನರ್ ತೆರೆಯುತ್ತಿದ್ದೇನೆ.'
+          : lang == 'hi'
+              ? 'स्कैनर खोल रहा हूँ।'
+              : 'Opening the field scanner.';
+    } else if (RegExp(r'\b(open history|scan history|show history)\b').hasMatch(q) ||
+        q.contains('ಇತಿಹಾಸ ತೋರಿಸಿ') ||
+        q.contains('इतिहास दिखाओ')) {
+      routeTarget = '/history';
+      speakText = lang == 'kn'
+          ? 'ಸ್ಕ್ಯಾನ್ ಇತಿಹಾಸವನ್ನು ತೆರೆಯುತ್ತಿದ್ದೇನೆ.'
+          : lang == 'hi'
+              ? 'स्कैन इतिहास खोल रहा हूँ।'
+              : 'Opening your scan history.';
+    } else if (RegExp(r'\b(open fields|my fields|show fields)\b').hasMatch(q) ||
+        q.contains('ನನ್ನ ಹೊಲಗಳು') ||
+        q.contains('मेरे खेत')) {
+      routeTarget = '/fields';
+      speakText = lang == 'kn'
+          ? 'ನಿಮ್ಮ ಹೊಲಗಳನ್ನು ತೆರೆಯುತ್ತಿದ್ದೇನೆ.'
+          : lang == 'hi'
+              ? 'आपके खेत खोल रहा हूँ।'
+              : 'Opening your fields.';
+    } else if (RegExp(r'\b(open weather|check weather|spray window)\b').hasMatch(q) ||
+        q.contains('ಹವಾಮಾನ ತೋರಿಸಿ') ||
+        q.contains('मौसम दिखाओ')) {
+      routeTarget = '/weather';
+      speakText = lang == 'kn'
+          ? 'ಹವಾಮಾನ ಮಾಹಿತಿಯನ್ನು ತೆರೆಯುತ್ತಿದ್ದೇನೆ.'
+          : lang == 'hi'
+              ? 'मौसम की जानकारी खोल रहा हूँ।'
+              : 'Opening weather and spray advisory.';
+    }
+
+    if (routeTarget == null || speakText == null) return false;
+
+    _speakSessionEpoch = submitEpoch;
+    setState(() {
+      _aiResponseText = speakText!;
+      _setPhase(_VoiceChatPhase.speaking);
+    });
+    await _ttsHelper.speak(speakText, fallbackLanguageCode: lang);
+    await Future.delayed(const Duration(milliseconds: 1100));
+    if (!mounted || _isDisposed) return true;
+    final router = GoRouter.of(context);
+    await _handleCancelOrBack();
+    router.push(routeTarget);
+    return true;
+  }
+
+  String _buildOfflineFallbackResponse(String query, String lang) {
+    final guidance = OfflineAgronomyKb.lookup('$query ${_farmContext ?? ''}');
+    final weeds = guidance.candidateWeeds.take(2).join(' and ');
+    if (lang == 'kn') {
+      return 'ನೀವು ಆಫ್‌ಲೈನ್‌ನಲ್ಲಿದ್ದೀರಿ. ${guidance.cropLabel} ಬೆಳೆಯಲ್ಲಿ $weeds ನಿಯಂತ್ರಣಕ್ಕೆ: ${guidance.advisory}';
+    }
+    if (lang == 'hi') {
+      return 'आप अभी ऑफ़लाइन हैं। ${guidance.cropLabel} में $weeds के नियंत्रण के लिए: ${guidance.advisory}';
+    }
+    return 'You are offline. For ${guidance.cropLabel} ($weeds): ${guidance.advisory}';
+  }
+
+  Future<void> _cycleSpeechSpeed() async {
+    HapticFeedback.selectionClick();
+    final next = _speechSpeedMultiplier == 1.0
+        ? 1.15
+        : (_speechSpeedMultiplier == 1.15 ? 0.85 : 1.0);
+    setState(() => _speechSpeedMultiplier = next);
+    await _ttsHelper.setSpeechRateMultiplier(next);
+  }
+
+  Future<void> _replayLastResponse() async {
+    if (_aiResponseText.trim().isEmpty || _isDisposed) return;
+    HapticFeedback.lightImpact();
+    _sessionEpoch++;
+    _silenceTimer?.cancel();
+    _restartTimer?.cancel();
+    try {
+      await _speech.cancel();
+    } catch (_) {}
+    final replayEpoch = ++_sessionEpoch;
+    _speakSessionEpoch = replayEpoch;
+    setState(() => _setPhase(_VoiceChatPhase.speaking));
+    await _ttsHelper.speak(_aiResponseText, fallbackLanguageCode: _activeLanguageCode);
+  }
+
+  void _showTranscriptHistorySheet() {
+    HapticFeedback.lightImpact();
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) {
+        final items = _conversationHistory.reversed.toList();
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Colors.grey.shade300,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    const Icon(Icons.history_rounded, color: Color(0xFF1B4332)),
+                    const SizedBox(width: 8),
+                    const Expanded(
+                      child: Text(
+                        'Voice Conversation History',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF1B4332),
+                        ),
+                      ),
+                    ),
+                    Text(
+                      '${items.length} msgs',
+                      style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Flexible(
+                  child: items.isEmpty
+                      ? const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 24),
+                          child: Text('No conversation messages yet.'),
+                        )
+                      : ListView.separated(
+                          shrinkWrap: true,
+                          itemCount: items.length,
+                          separatorBuilder: (_, __) => const SizedBox(height: 8),
+                          itemBuilder: (_, i) {
+                            final msg = items[i];
+                            final isUser = msg.sender == MessageSender.user;
+                            return Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: isUser ? const Color(0xFFE8F5E9) : const Color(0xFFF6F8F6),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    isUser ? 'You' : 'WeedGuard AI',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                      color: isUser ? const Color(0xFF2D6A4F) : const Color(0xFF1B4332),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    msg.text,
+                                    style: const TextStyle(fontSize: 13.5, color: Color(0xFF1A1A1A), height: 1.35),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   String _languageBadgeLabel() {
     switch (_activeLanguageCode) {
       case 'kn':
@@ -819,228 +1111,367 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
 
   @override
   Widget build(BuildContext context) {
+    final isPulseActive =
+        _phase == _VoiceChatPhase.listening || _phase == _VoiceChatPhase.speaking;
+
     return Scaffold(
-      backgroundColor: const Color(0xFFEAF6E3),
-      body: LayoutBuilder(
-        builder: (context, constraints) {
-          final w = constraints.maxWidth;
-          final h = constraints.maxHeight;
-          final isPulseActive =
-              _phase == _VoiceChatPhase.listening || _phase == _VoiceChatPhase.speaking;
-
-          return SizedBox(
-            width: w,
-            height: h,
-            child: Stack(
+      backgroundColor: const Color(0xFF0F2918),
+      body: Stack(
+        children: [
+          // 1. Realistic sunlit crop-field photo backdrop
+          Positioned.fill(
+            child: Image.asset(
+              'assets/images/login_bg.png',
+              fit: BoxFit.cover,
+              alignment: Alignment.bottomCenter,
+            ),
+          ),
+          // 2. Deep emerald atmospheric veil for crisp readability
+          Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    const Color(0xFF0D2818).withValues(alpha: 0.82),
+                    const Color(0xFF133A22).withValues(alpha: 0.78),
+                    const Color(0xFF0B2214).withValues(alpha: 0.90),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          // 3. Foreground UI
+          SafeArea(
+            child: Column(
               children: [
-                // 1. Full-screen Voice Chat template background
-                Positioned.fill(
-                  child: Image.asset(
-                    'assets/images/weedguard_voice_chat_bg.png',
-                    fit: BoxFit.fill,
-                    filterQuality: FilterQuality.high,
-                  ),
-                ),
-
-                // 2. Top-Left Back Button hitbox
-                Positioned(
-                  left: w * (10 / 512),
-                  top: h * (18 / 1024),
-                  width: w * (66 / 512),
-                  height: h * (66 / 1024),
-                  child: Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(32),
-                      onTap: _handleCancelOrBack,
-                      child: const SizedBox.expand(),
-                    ),
-                  ),
-                ),
-
-                // 2b. Top-Right Spoken Language Quick-Switch Pill (EN | ಕನ್ನಡ | हिंदी)
-                Positioned(
-                  right: w * (14 / 512),
-                  top: h * (26 / 1024),
-                  child: Container(
-                    padding: const EdgeInsets.all(3),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.85),
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                        color: const Color(0xFF199E1F).withValues(alpha: 0.35),
+                // Top Bar: Back, Title, Speed, Language Pill
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 6, 12, 4),
+                  child: Row(
+                    children: [
+                      IconButton(
+                        icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
+                        onPressed: _handleCancelOrBack,
                       ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        for (final item in const [
-                          ('en', 'EN'),
-                          ('kn', 'ಕನ್ನಡ'),
-                          ('hi', 'हिंदी'),
-                        ])
-                          GestureDetector(
-                            onTap: () => _switchSpokenLanguage(item.$1),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                              decoration: BoxDecoration(
-                                color: _activeLanguageCode == item.$1
-                                    ? const Color(0xFF153F00)
-                                    : Colors.transparent,
-                                borderRadius: BorderRadius.circular(16),
-                              ),
-                              child: Text(
-                                item.$2,
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                  color: _activeLanguageCode == item.$1
-                                      ? const Color(0xFF84E865)
-                                      : const Color(0xFF153F00),
-                                ),
-                              ),
+                      ClipOval(
+                        child: Image.asset(
+                          'assets/images/app_icon.png',
+                          width: 30,
+                          height: 30,
+                          fit: BoxFit.cover,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      const Expanded(
+                        child: Text(
+                          'Voice AI',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      // Speech Speed Pill
+                      GestureDetector(
+                        onTap: _cycleSpeechSpeed,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                          margin: const EdgeInsets.only(right: 6),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: Colors.white24),
+                          ),
+                          child: Text(
+                            '${_speechSpeedMultiplier}x',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
-                      ],
-                    ),
-                  ),
-                ),
-
-                // 3. Dynamic Speech Bubble Content Overlay
-                Positioned(
-                  left: w * (84 / 512),
-                  top: h * (330 / 1024),
-                  width: w * (344 / 512),
-                  height: h * (108 / 1024),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF1F9EE).withValues(alpha: 0.94),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: _buildSpeechBubbleContent(),
-                  ),
-                ),
-
-                // 4. Left Animated Waveform (repaints without widget rebuilds)
-                Positioned(
-                  left: w * (24 / 512),
-                  top: h * (522 / 1024),
-                  width: w * (128 / 512),
-                  height: h * (108 / 1024),
-                  child: IgnorePointer(
-                    child: CustomPaint(
-                      painter: _VoiceChatSideWavePainter(
-                        waveAnimation: _waveController,
-                        soundLevel: _soundLevel,
-                        isLeft: true,
-                        isListening: _phase == _VoiceChatPhase.listening,
-                        isSpeakingAi: _phase == _VoiceChatPhase.speaking,
-                        isThinking: _phase == _VoiceChatPhase.thinking,
+                        ),
                       ),
-                    ),
-                  ),
-                ),
-
-                // 5. Right Animated Waveform (repaints without widget rebuilds)
-                Positioned(
-                  left: w * (360 / 512),
-                  top: h * (522 / 1024),
-                  width: w * (128 / 512),
-                  height: h * (108 / 1024),
-                  child: IgnorePointer(
-                    child: CustomPaint(
-                      painter: _VoiceChatSideWavePainter(
-                        waveAnimation: _waveController,
-                        soundLevel: _soundLevel,
-                        isLeft: false,
-                        isListening: _phase == _VoiceChatPhase.listening,
-                        isSpeakingAi: _phase == _VoiceChatPhase.speaking,
-                        isThinking: _phase == _VoiceChatPhase.thinking,
-                      ),
-                    ),
-                  ),
-                ),
-
-                // 6. Subtle Animated Glow Ring around Central Mic
-                if (isPulseActive)
-                  Positioned(
-                    left: w * (174 / 512),
-                    top: h * (494 / 1024),
-                    width: w * (164 / 512),
-                    height: h * (164 / 1024),
-                    child: IgnorePointer(
-                      child: AnimatedBuilder(
-                        animation: Listenable.merge([_waveController, _soundLevel]),
-                        builder: (context, _) {
-                          final level = _phase == _VoiceChatPhase.listening
-                              ? _soundLevel.value
-                              : (0.48 +
-                                      0.34 * math.sin(_waveController.value * 4 * math.pi) +
-                                      0.14 * math.cos(_waveController.value * 6 * math.pi))
-                                  .clamp(0.2, 0.95);
-                          return Container(
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: const Color(0xFF84E865).withValues(
-                                  alpha: (0.25 + level * 0.55).clamp(0.0, 0.85),
-                                ),
-                                width: 2.5 + level * 2.5,
-                              ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: const Color(0xFF84E865).withValues(
-                                    alpha: (0.15 + level * 0.30).clamp(0.0, 0.45),
+                      // Language Quick-Switch Pill
+                      Container(
+                        padding: const EdgeInsets.all(2.5),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(color: Colors.white24),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            for (final item in const [
+                              ('en', 'EN'),
+                              ('kn', 'ಕನ್ನಡ'),
+                              ('hi', 'हिंदी'),
+                            ])
+                              GestureDetector(
+                                onTap: () => _switchSpokenLanguage(item.$1),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                  decoration: BoxDecoration(
+                                    color: _activeLanguageCode == item.$1
+                                        ? const Color(0xFF84E865)
+                                        : Colors.transparent,
+                                    borderRadius: BorderRadius.circular(14),
                                   ),
-                                  blurRadius: 14 + level * 10,
-                                  spreadRadius: 2 + level * 3,
+                                  child: Text(
+                                    item.$2,
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: _activeLanguageCode == item.$1
+                                          ? const Color(0xFF0F2918)
+                                          : Colors.white,
+                                    ),
+                                  ),
                                 ),
-                              ],
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                // Farm Context Indicator Pill (if loaded)
+                if (_farmContext != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF84E865).withValues(alpha: 0.16),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: const Color(0xFF84E865).withValues(alpha: 0.4)),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.eco_rounded, color: Color(0xFF84E865), size: 13),
+                          SizedBox(width: 5),
+                          Text(
+                            'Field & Scan Memory Active',
+                            style: TextStyle(
+                              color: Color(0xFFD8F3DC),
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
                             ),
-                          );
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+
+                // Live Transcript / Status Bubble Card
+                Expanded(
+                  child: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                      child: Container(
+                        width: double.infinity,
+                        constraints: const BoxConstraints(maxHeight: 230),
+                        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.94),
+                          borderRadius: BorderRadius.circular(24),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.25),
+                              blurRadius: 20,
+                              offset: const Offset(0, 8),
+                            ),
+                          ],
+                        ),
+                        child: _buildSpeechBubbleContent(),
+                      ),
+                    ),
+                  ),
+                ),
+
+                // Center Interactive Mic Orb + Left/Right Waveforms
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      SizedBox(
+                        width: 72,
+                        height: 64,
+                        child: CustomPaint(
+                          painter: _VoiceChatSideWavePainter(
+                            waveAnimation: _waveController,
+                            soundLevel: _soundLevel,
+                            isLeft: true,
+                            isListening: _phase == _VoiceChatPhase.listening,
+                            isSpeakingAi: _phase == _VoiceChatPhase.speaking,
+                            isThinking: _phase == _VoiceChatPhase.thinking,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                      GestureDetector(
+                        onTap: _handleMicTap,
+                        child: AnimatedBuilder(
+                          animation: Listenable.merge([_waveController, _soundLevel]),
+                          builder: (context, _) {
+                            final level = _phase == _VoiceChatPhase.listening
+                                ? _soundLevel.value
+                                : (isPulseActive
+                                    ? (0.45 + 0.35 * math.sin(_waveController.value * 4 * math.pi))
+                                        .clamp(0.15, 0.95)
+                                    : 0.0);
+                            return Container(
+                              width: 96,
+                              height: 96,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                gradient: LinearGradient(
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
+                                  colors: _phase == _VoiceChatPhase.speaking
+                                      ? const [Color(0xFF1B5E20), Color(0xFF2E7D32)]
+                                      : const [Color(0xFF153F00), Color(0xFF2D6A4F)],
+                                ),
+                                border: Border.all(
+                                  color: const Color(0xFF84E865).withValues(
+                                    alpha: isPulseActive ? (0.45 + level * 0.5).clamp(0.0, 1.0) : 0.45,
+                                  ),
+                                  width: isPulseActive ? 2.5 + level * 2.5 : 2.0,
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: const Color(0xFF84E865).withValues(
+                                      alpha: isPulseActive ? (0.22 + level * 0.32).clamp(0.0, 0.55) : 0.15,
+                                    ),
+                                    blurRadius: isPulseActive ? 16 + level * 14 : 12,
+                                    spreadRadius: isPulseActive ? 2 + level * 4 : 1,
+                                  ),
+                                ],
+                              ),
+                              child: Icon(
+                                _phase == _VoiceChatPhase.speaking
+                                    ? Icons.pan_tool_rounded
+                                    : (_phase == _VoiceChatPhase.thinking
+                                        ? Icons.hourglass_top_rounded
+                                        : (_phase == _VoiceChatPhase.listening
+                                            ? Icons.mic_rounded
+                                            : Icons.mic_none_rounded)),
+                                color: const Color(0xFF84E865),
+                                size: 42,
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                      SizedBox(
+                        width: 72,
+                        height: 64,
+                        child: CustomPaint(
+                          painter: _VoiceChatSideWavePainter(
+                            waveAnimation: _waveController,
+                            soundLevel: _soundLevel,
+                            isLeft: false,
+                            isListening: _phase == _VoiceChatPhase.listening,
+                            isSpeakingAi: _phase == _VoiceChatPhase.speaking,
+                            isThinking: _phase == _VoiceChatPhase.thinking,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: 18),
+
+                // Bottom Action Row: Replay, History, Auto-Listen Toggle, End
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+                  child: Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 10,
+                    runSpacing: 8,
+                    children: [
+                      _buildActionPill(
+                        icon: Icons.replay_rounded,
+                        label: 'Replay',
+                        onTap: _aiResponseText.isNotEmpty ? _replayLastResponse : null,
+                      ),
+                      _buildActionPill(
+                        icon: Icons.history_rounded,
+                        label: 'History (${_conversationHistory.length})',
+                        onTap: _showTranscriptHistorySheet,
+                      ),
+                      _buildActionPill(
+                        icon: _autoListenAfterSpeech
+                            ? Icons.hearing_rounded
+                            : Icons.hearing_disabled_rounded,
+                        label: _autoListenAfterSpeech ? 'Auto-Mic On' : 'Auto-Mic Off',
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          setState(() => _autoListenAfterSpeech = !_autoListenAfterSpeech);
                         },
                       ),
-                    ),
-                  ),
-
-                // 7. Central Mic Button interactive hitbox
-                Positioned(
-                  left: w * (178 / 512),
-                  top: h * (498 / 1024),
-                  width: w * (156 / 512),
-                  height: h * (156 / 1024),
-                  child: Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      customBorder: const CircleBorder(),
-                      splashColor: const Color(0xFF84E865).withValues(alpha: 0.25),
-                      onTap: _handleMicTap,
-                      child: const SizedBox.expand(),
-                    ),
-                  ),
-                ),
-
-                // 8. Cancel Pill Button interactive hitbox
-                Positioned(
-                  left: w * (168 / 512),
-                  top: h * (734 / 1024),
-                  width: w * (176 / 512),
-                  height: h * (68 / 1024),
-                  child: Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(34),
-                      splashColor: Colors.red.withValues(alpha: 0.18),
-                      onTap: _handleCancelOrBack,
-                      child: const SizedBox.expand(),
-                    ),
+                      _buildActionPill(
+                        icon: Icons.close_rounded,
+                        label: 'End',
+                        isDestructive: true,
+                        onTap: _handleCancelOrBack,
+                      ),
+                    ],
                   ),
                 ),
               ],
             ),
-          );
-        },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildActionPill({
+    required IconData icon,
+    required String label,
+    VoidCallback? onTap,
+    bool isDestructive = false,
+  }) {
+    final enabled = onTap != null;
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: isDestructive
+              ? const Color(0xFFC62828).withValues(alpha: 0.9)
+              : Colors.white.withValues(alpha: enabled ? 0.16 : 0.08),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: isDestructive ? Colors.redAccent.withValues(alpha: 0.5) : Colors.white24,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 15, color: enabled ? Colors.white : Colors.white38),
+            const SizedBox(width: 5),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: enabled ? Colors.white : Colors.white38,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

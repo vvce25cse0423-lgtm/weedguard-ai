@@ -85,6 +85,7 @@ class WeedGuardChatService {
     String languageCode, {
     bool isFirstMessage = false,
     bool isVoiceMode = false,
+    String? farmContext,
   }) {
     String languageInstruction;
     if (isVoiceMode) {
@@ -128,6 +129,7 @@ Your mission is to provide scientifically accurate, practical, safe, concise, an
 CONVERSATION MEMORY:
 - Always read and remember the previous messages in this conversation (crops, weeds, field conditions, dosages, and earlier questions).
 - When the user asks a follow-up question (such as "what about its dose?", "how much to spray?", "can I use it on that crop?"), answer using the context from earlier turns.
+${(farmContext != null && farmContext.trim().isNotEmpty) ? '\nFARMER FIELD & SCAN CONTEXT:\n${farmContext.trim()}\n- Use this live farm data when the farmer asks about "my field", "my crop", or "my last scan".\n' : ''}
 
 $languageInstruction
 
@@ -319,6 +321,7 @@ $greetingInstruction
     String? attachmentPath,
     String? attachmentName,
     String? attachmentType,
+    String? farmContext,
     @visibleForTesting http.Client? client,
   }) async {
     final activeKey = await getEffectiveApiKey();
@@ -339,6 +342,7 @@ $greetingInstruction
       isVoiceMode: isVoiceMode,
       attachmentName: attachmentName,
       base64Image: base64Image,
+      farmContext: farmContext,
     );
 
     final responseText = await _queryCloudModels(
@@ -364,6 +368,7 @@ $greetingInstruction
     required String userMessage,
     String languageCode = 'en',
     bool isFirstMessage = false,
+    String? farmContext,
     @visibleForTesting http.Client? client,
   }) async* {
     final activeKey = await getEffectiveApiKey();
@@ -378,6 +383,7 @@ $greetingInstruction
       languageCode: languageCode,
       isFirstMessage: isFirstMessage,
       isVoiceMode: true,
+      farmContext: farmContext,
     );
 
     int? lastStatusCode;
@@ -520,6 +526,7 @@ $greetingInstruction
     required bool isVoiceMode,
     String? attachmentName,
     String? base64Image,
+    String? farmContext,
   }) {
     final messages = <Map<String, dynamic>>[
       {
@@ -528,6 +535,7 @@ $greetingInstruction
           languageCode,
           isFirstMessage: isFirstMessage,
           isVoiceMode: isVoiceMode,
+          farmContext: farmContext,
         ),
       },
     ];

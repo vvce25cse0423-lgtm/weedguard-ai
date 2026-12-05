@@ -12,6 +12,16 @@ class NaturalTtsHelper {
   bool _suppressCancel = false;
   bool _isSpeakingQueued = false;
   bool _streamComplete = true;
+  double _speechRate = 0.47;
+
+  double get speechRate => _speechRate;
+
+  Future<void> setSpeechRateMultiplier(double multiplier) async {
+    _speechRate = (0.47 * multiplier).clamp(0.35, 0.65);
+    try {
+      await tts.setSpeechRate(_speechRate);
+    } catch (_) {}
+  }
 
   void Function()? _onComplete;
   void Function(dynamic msg)? _onError;
@@ -208,7 +218,7 @@ class NaturalTtsHelper {
       await tts.setVoice(preferredVoice);
     }
 
-    await tts.setSpeechRate(0.47);
+    await tts.setSpeechRate(_speechRate);
     await tts.setPitch(1.03);
 
     final cleanText = _cleanForSpeech(text);
@@ -226,11 +236,27 @@ class NaturalTtsHelper {
   }
 
   String _cleanForSpeech(String text) {
-    return text
+    var out = text
         .replaceAll('*', '')
         .replaceAll('#', '')
         .replaceAll('•', '')
-        .replaceAll('_', '')
+        .replaceAll('_', '');
+    out = out
+        .replaceAll(RegExp(r'\bkg/ha\b', caseSensitive: false), ' kilograms per hectare ')
+        .replaceAll(RegExp(r'\bg/ha\b', caseSensitive: false), ' grams per hectare ')
+        .replaceAll(RegExp(r'\bml/ha\b', caseSensitive: false), ' milliliters per hectare ')
+        .replaceAll(RegExp(r'\bl/ha\b', caseSensitive: false), ' liters per hectare ')
+        .replaceAll(RegExp(r'\bml/l\b', caseSensitive: false), ' milliliters per liter ')
+        .replaceAll(RegExp(r'\bg/l\b', caseSensitive: false), ' grams per liter ')
+        .replaceAll(RegExp(r'\bml/acre\b', caseSensitive: false), ' milliliters per acre ')
+        .replaceAll(RegExp(r'\bg/acre\b', caseSensitive: false), ' grams per acre ')
+        .replaceAll(RegExp(r'\bl/acre\b', caseSensitive: false), ' liters per acre ')
+        .replaceAll(RegExp(r'\b2,4-D\b', caseSensitive: false), '2 4 D')
+        .replaceAll(RegExp(r'\bDAT\b'), ' days after transplanting ')
+        .replaceAll(RegExp(r'\bDAS\b'), ' days after sowing ')
+        .replaceAll(RegExp(r'\bDAP\b'), ' days after planting ')
+        .replaceAll('%', ' percent ');
+    return out
         .replaceAll('/', ', ')
         .replaceAll(RegExp(r'\s+'), ' ')
         .trim();
