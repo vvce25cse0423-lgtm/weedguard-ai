@@ -166,6 +166,7 @@ class _MainShellState extends State<MainShell> {
                   children: [
                     _NavItem(
                       icon: Icons.grid_view_rounded,
+                      iconAsset: 'assets/images/nav_dashboard.png',
                       label: AppLocalizations.of(context).navDashboard,
                       isActive: currentIndex == 0,
                       onTap: () {
@@ -174,6 +175,7 @@ class _MainShellState extends State<MainShell> {
                     ),
                     _NavItem(
                       icon: Icons.grass_rounded,
+                      iconAsset: 'assets/images/nav_fields.png',
                       label: AppLocalizations.of(context).navFields,
                       isActive: currentIndex == 1,
                       onTap: () {
@@ -182,6 +184,7 @@ class _MainShellState extends State<MainShell> {
                     ),
                     _NavItem(
                       icon: Icons.history_rounded,
+                      iconAsset: 'assets/images/nav_history.png',
                       label: AppLocalizations.of(context).navHistory,
                       isActive: currentIndex == 2,
                       onTap: () {
@@ -190,6 +193,7 @@ class _MainShellState extends State<MainShell> {
                     ),
                     _NavItem(
                       icon: Icons.settings_outlined,
+                      iconAsset: 'assets/images/nav_settings.png',
                       label: AppLocalizations.of(context).navSettings,
                       isActive: currentIndex == 3,
                       onTap: () {
@@ -209,17 +213,24 @@ class _MainShellState extends State<MainShell> {
 
 class _NavItem extends StatelessWidget {
   final IconData icon;
+  final String? iconAsset;
   final String label;
   final bool isActive;
   final VoidCallback onTap;
   const _NavItem(
       {required this.icon,
+      this.iconAsset,
       required this.label,
       required this.isActive,
       required this.onTap});
 
   @override
   Widget build(BuildContext context) {
+    final iconColor = isActive
+        ? const Color(0xFF1B4332)
+        : const Color(0xFF6B8F71);
+    final iconSize = isActive ? 24.0 : 22.0;
+
     return GestureDetector(
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
@@ -246,12 +257,20 @@ class _NavItem extends StatelessWidget {
                       ]
                     : null,
               ),
-              child: Icon(
-                icon,
-                color: isActive
-                    ? const Color(0xFF1B4332)
-                    : const Color(0xFF6B8F71),
-                size: isActive ? 24 : 22,
+              child: Center(
+                child: iconAsset != null
+                    ? Image.asset(
+                        iconAsset!,
+                        width: iconSize,
+                        height: iconSize,
+                        color: iconColor,
+                        fit: BoxFit.contain,
+                      )
+                    : Icon(
+                        icon,
+                        color: iconColor,
+                        size: iconSize,
+                      ),
               ),
             ),
             const SizedBox(height: 3),
