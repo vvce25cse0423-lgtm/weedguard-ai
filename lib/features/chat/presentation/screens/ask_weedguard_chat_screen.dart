@@ -2291,16 +2291,19 @@ class _AskWeedGuardChatScreenState extends ConsumerState<AskWeedGuardChatScreen>
                 ],
               ),
               child: ClipOval(
-                child: Image.asset(
-                  'assets/icons/weedguard_shield.png',
-                  width: 34,
-                  height: 34,
-                  fit: BoxFit.cover,
-                  filterQuality: FilterQuality.high,
-                  errorBuilder: (_, __, ___) => const Icon(
-                    Icons.shield_rounded,
-                    color: Color(0xFF52B788),
-                    size: 20,
+                child: Transform.scale(
+                  scale: 1.28,
+                  child: Image.asset(
+                    'assets/images/app_icon.png',
+                    width: 34,
+                    height: 34,
+                    fit: BoxFit.cover,
+                    filterQuality: FilterQuality.high,
+                    errorBuilder: (_, __, ___) => const Icon(
+                      Icons.shield_rounded,
+                      color: Color(0xFF52B788),
+                      size: 20,
+                    ),
                   ),
                 ),
               ),
@@ -2641,18 +2644,19 @@ class _AskWeedGuardChatScreenState extends ConsumerState<AskWeedGuardChatScreen>
               ],
             ),
             child: ClipOval(
-              child: Image.asset(
-                'assets/icons/bot_avatar.png',
-                width: 36,
-                height: 36,
-                fit: BoxFit.cover,
-                filterQuality: FilterQuality.high,
-                errorBuilder: (_, __, ___) => Image.asset(
-                  'assets/icons/weedguard_shield.png',
+              child: Transform.scale(
+                scale: 1.28,
+                child: Image.asset(
+                  'assets/images/app_icon.png',
                   width: 36,
                   height: 36,
                   fit: BoxFit.cover,
                   filterQuality: FilterQuality.high,
+                  errorBuilder: (_, __, ___) => const Icon(
+                    Icons.eco_rounded,
+                    color: Color(0xFF2D6A4F),
+                    size: 20,
+                  ),
                 ),
               ),
             ),
@@ -2990,18 +2994,19 @@ class _AskWeedGuardChatScreenState extends ConsumerState<AskWeedGuardChatScreen>
               ],
             ),
             child: ClipOval(
-              child: Image.asset(
-                'assets/icons/bot_avatar.png',
-                width: 34,
-                height: 34,
-                fit: BoxFit.cover,
-                filterQuality: FilterQuality.high,
-                errorBuilder: (_, __, ___) => Image.asset(
-                  'assets/icons/weedguard_shield.png',
+              child: Transform.scale(
+                scale: 1.28,
+                child: Image.asset(
+                  'assets/images/app_icon.png',
                   width: 34,
                   height: 34,
                   fit: BoxFit.cover,
                   filterQuality: FilterQuality.high,
+                  errorBuilder: (_, __, ___) => const Icon(
+                    Icons.eco_rounded,
+                    color: Color(0xFF2D6A4F),
+                    size: 18,
+                  ),
                 ),
               ),
             ),
