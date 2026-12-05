@@ -38,8 +38,6 @@ class _AskWeedGuardChatScreenState extends ConsumerState<AskWeedGuardChatScreen>
   String? _pendingAttachmentPath;
   String? _pendingAttachmentName;
   String? _pendingAttachmentType;
-  double? _templateHeight;
-  double? _templateWidth;
 
   final List<Map<String, dynamic>> _quickSuggestions = [
     {
@@ -1794,204 +1792,113 @@ class _AskWeedGuardChatScreenState extends ConsumerState<AskWeedGuardChatScreen>
     return _buildTemplateView(context);
   }
 
-  /// Template View: Perfect pixel fit with all interactive working buttons
+  /// Realistic scenic landing view with frosted quick-action cards & interactive composer
   Widget _buildTemplateView(BuildContext context) {
-    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
-
     return Scaffold(
       backgroundColor: const Color(0xFFEAF5EC),
-      resizeToAvoidBottomInset: false,
-      body: SafeArea(
-        bottom: false,
-        maintainBottomViewPadding: true,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            // Strictly track full unconstrained screen dimensions (never shrink)
-            if (_templateHeight == null || constraints.maxHeight > _templateHeight!) {
-              _templateHeight = constraints.maxHeight;
-            }
-            if (_templateWidth == null || constraints.maxWidth > _templateWidth!) {
-              _templateWidth = constraints.maxWidth;
-            }
-
-            final w = _templateWidth ?? constraints.maxWidth;
-            final h = _templateHeight ?? constraints.maxHeight;
-
-            final isKeyboardOpen = bottomInset > 0 || constraints.maxHeight < (h - 80);
-            final double visibleAreaHeight = isKeyboardOpen
-                ? (bottomInset > 0 ? (constraints.maxHeight - bottomInset) : constraints.maxHeight)
-                : h;
-
-            return SingleChildScrollView(
-              physics: const NeverScrollableScrollPhysics(),
-              child: SizedBox(
-                width: w,
-                height: h,
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    // 1. Template Background Image perfectly locked at full dimensions
-                    Positioned(
-                      top: 0,
-                      left: 0,
-                      width: w,
-                      height: h,
-                      child: Image.asset(
-                        'assets/images/weedguard_ai_template.png',
-                        width: w,
-                        height: h,
-                        fit: BoxFit.fill,
-                        filterQuality: FilterQuality.high,
+      resizeToAvoidBottomInset: true,
+      body: Stack(
+        children: [
+          // 1. Realistic sunlit crop-field background photo
+          Positioned.fill(
+            child: Image.asset(
+              'assets/images/login_bg.png',
+              fit: BoxFit.cover,
+              alignment: Alignment.bottomCenter,
+            ),
+          ),
+          // 2. Soft sunlit atmospheric veil for crisp readability
+          Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    const Color(0xFFF6FBF7).withValues(alpha: 0.94),
+                    const Color(0xFFEEF7F0).withValues(alpha: 0.86),
+                    const Color(0xFFE8F4EA).withValues(alpha: 0.68),
+                    const Color(0xFF1B4332).withValues(alpha: 0.28),
+                  ],
+                  stops: const [0.0, 0.38, 0.72, 1.0],
+                ),
+              ),
+            ),
+          ),
+          // 3. Foreground content
+          SafeArea(
+            child: Column(
+              children: [
+                // Top Bar
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 6, 8, 4),
+                  child: Row(
+                    children: [
+                      IconButton(
+                        icon: const Icon(Icons.arrow_back_rounded, color: Color(0xFF1B4332)),
+                        onPressed: () {
+                          HapticFeedback.lightImpact();
+                          Navigator.of(context).pop();
+                        },
                       ),
-                    ),
-
-                    // 2. Top-Left: Back Button
-                    Positioned(
-                      top: 0,
-                      left: 0,
-                      width: w * 0.18,
-                      height: h * 0.09,
-                      child: Material(
-                        color: Colors.transparent,
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(24),
-                          onTap: () {
-                            HapticFeedback.lightImpact();
-                            Navigator.of(context).pop();
-                          },
-                          child: const SizedBox.expand(),
+                      Container(
+                        padding: const EdgeInsets.all(2),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: Colors.white,
+                          boxShadow: [
+                            BoxShadow(
+                              color: const Color(0xFF1B4332).withValues(alpha: 0.16),
+                              blurRadius: 8,
+                              offset: const Offset(0, 2),
+                            ),
+                          ],
+                        ),
+                        child: ClipOval(
+                          child: Image.asset(
+                            'assets/images/app_icon.png',
+                            width: 34,
+                            height: 34,
+                            fit: BoxFit.cover,
+                          ),
                         ),
                       ),
-                    ),
-
-                    // 3. Top-Right: Three Dots Menu (Opens exact custom cropped popup)
-                    Positioned(
-                      top: 0,
-                      right: 0,
-                      width: w * 0.18,
-                      height: h * 0.09,
-                      child: Material(
-                        color: Colors.transparent,
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(24),
-                          onTap: () => _showCustomMenu(context),
-                          child: const SizedBox.expand(),
+                      const SizedBox(width: 10),
+                      const Expanded(
+                        child: Text(
+                          'WeedGuard AI',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF1B4332),
+                          ),
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                    ),
-
-                    // 4. Card 1: "Identify Weed"
-                    Positioned(
-                      left: w * (25 / 512),
-                      width: w * (226 / 512),
-                      top: h * (445 / 1024),
-                      height: h * (132 / 1024),
-                      child: Material(
-                        color: Colors.transparent,
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(20),
-                          splashColor: const Color(0xFF2D6A4F).withValues(alpha: 0.18),
-                          highlightColor: const Color(0xFF2D6A4F).withValues(alpha: 0.08),
-                          onTap: () {
-                            HapticFeedback.lightImpact();
-                            _showIdentifyWeedOptions();
-                          },
-                          child: const SizedBox.expand(),
-                        ),
-                      ),
-                    ),
-
-                    // 5. Card 2: "Removal Method"
-                    Positioned(
-                      left: w * (261 / 512),
-                      width: w * (226 / 512),
-                      top: h * (445 / 1024),
-                      height: h * (132 / 1024),
-                      child: Material(
-                        color: Colors.transparent,
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(20),
-                          splashColor: const Color(0xFF0077B6).withValues(alpha: 0.18),
-                          highlightColor: const Color(0xFF0077B6).withValues(alpha: 0.08),
-                          onTap: () {
-                            HapticFeedback.lightImpact();
-                            _handleSubmitted('What are the most effective weed removal methods (mechanical, cultural, chemical, and biological) for crop protection?');
-                          },
-                          child: const SizedBox.expand(),
-                        ),
-                      ),
-                    ),
-
-                    // 6. Card 3: "Safe Herbicides"
-                    Positioned(
-                      left: w * (25 / 512),
-                      width: w * (226 / 512),
-                      top: h * (590 / 1024),
-                      height: h * (136 / 1024),
-                      child: Material(
-                        color: Colors.transparent,
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(20),
-                          splashColor: const Color(0xFFF77F00).withValues(alpha: 0.18),
-                          highlightColor: const Color(0xFFF77F00).withValues(alpha: 0.08),
-                          onTap: () {
-                            HapticFeedback.lightImpact();
-                            _handleSubmitted('Which safe herbicides are recommended for weed control without harming crops or soil, and what are their safety precautions?');
-                          },
-                          child: const SizedBox.expand(),
-                        ),
-                      ),
-                    ),
-
-                    // 7. Card 4: "Farming Tips"
-                    Positioned(
-                      left: w * (261 / 512),
-                      width: w * (226 / 512),
-                      top: h * (590 / 1024),
-                      height: h * (136 / 1024),
-                      child: Material(
-                        color: Colors.transparent,
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(20),
-                          splashColor: const Color(0xFF7209B7).withValues(alpha: 0.18),
-                          highlightColor: const Color(0xFF7209B7).withValues(alpha: 0.08),
-                          onTap: () {
-                            HapticFeedback.lightImpact();
-                            _handleSubmitted('What are the top practical farming tips, soil practices, and best methods for weed prevention?');
-                          },
-                          child: const SizedBox.expand(),
-                        ),
-                      ),
-                    ),
-
-                    // 8. Floating pill to view existing conversation (if any)
-                    if (_messages.isNotEmpty)
-                      Positioned(
-                        top: h * 0.10,
-                        right: 16,
-                        child: GestureDetector(
+                      if (_messages.isNotEmpty)
+                        GestureDetector(
                           onTap: () {
                             HapticFeedback.lightImpact();
                             setState(() => _showChatView = true);
                           },
                           child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                             decoration: BoxDecoration(
                               color: const Color(0xFF1B4332),
                               borderRadius: BorderRadius.circular(20),
                               boxShadow: [
                                 BoxShadow(
-                                  color: Colors.black.withValues(alpha: 0.18),
-                                  blurRadius: 8,
-                                  offset: const Offset(0, 3),
+                                  color: Colors.black.withValues(alpha: 0.14),
+                                  blurRadius: 6,
+                                  offset: const Offset(0, 2),
                                 ),
                               ],
                             ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                const Icon(Icons.chat_bubble_outline_rounded, color: Colors.white, size: 14),
-                                const SizedBox(width: 6),
+                                const Icon(Icons.chat_bubble_outline_rounded, color: Colors.white, size: 13),
+                                const SizedBox(width: 5),
                                 Text(
                                   'Chat (${_messages.length})',
                                   style: const TextStyle(
@@ -2000,257 +1907,355 @@ class _AskWeedGuardChatScreenState extends ConsumerState<AskWeedGuardChatScreen>
                                     fontWeight: FontWeight.w700,
                                   ),
                                 ),
-                                const SizedBox(width: 4),
-                                const Icon(Icons.arrow_forward_ios_rounded, color: Colors.white70, size: 11),
                               ],
                             ),
                           ),
                         ),
+                      IconButton(
+                        icon: const Icon(Icons.more_vert_rounded, color: Color(0xFF1B4332)),
+                        onPressed: () => _showCustomMenu(context),
                       ),
+                    ],
+                  ),
+                ),
 
-                    // 9. Soft Dimming Backdrop Scrim when keyboard opens (Tap anywhere to dismiss keyboard)
-                    if (isKeyboardOpen)
-                      Positioned(
-                        top: 0,
-                        left: 0,
-                        width: w,
-                        height: h,
-                        child: GestureDetector(
-                          onTap: () => FocusScope.of(context).unfocus(),
-                          behavior: HitTestBehavior.opaque,
-                          child: Container(
-                            color: Colors.black.withValues(alpha: 0.28),
+                // Scrollable Hero + 2x2 Quick Action Cards
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
+                    child: Column(
+                      children: [
+                        const SizedBox(height: 6),
+                        Container(
+                          width: 78,
+                          height: 78,
+                          padding: const EdgeInsets.all(4),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: Colors.white,
+                            boxShadow: [
+                              BoxShadow(
+                                color: const Color(0xFF2D6A4F).withValues(alpha: 0.22),
+                                blurRadius: 20,
+                                spreadRadius: 2,
+                                offset: const Offset(0, 6),
+                              ),
+                            ],
+                          ),
+                          child: ClipOval(
+                            child: Image.asset(
+                              'assets/images/app_icon.png',
+                              fit: BoxFit.cover,
+                            ),
                           ),
                         ),
-                      ),
-
-                    // 10. Voice Chat Tooltip floating badge hitbox (when keyboard closed)
-                    if (!isKeyboardOpen)
-                      Positioned(
-                        left: w * (318 / 512),
-                        top: h * (818 / 1024),
-                        width: w * (142 / 512),
-                        height: h * (48 / 1024),
-                        child: Material(
-                          color: Colors.transparent,
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(16),
-                            splashColor: const Color(0xFF84E865).withValues(alpha: 0.25),
-                            highlightColor: const Color(0xFF84E865).withValues(alpha: 0.12),
-                            onTap: _openVoiceChatScreen,
-                            child: const SizedBox.expand(),
+                        const SizedBox(height: 14),
+                        const Text(
+                          "Hi, I'm WeedGuard AI",
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 24,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF143625),
+                            letterSpacing: -0.3,
                           ),
                         ),
-                      ),
-
-                    // 11. Voice Chat button upper crown & glow hitbox (y ~ 875..916, x ~ 355..425)
-                    if (!isKeyboardOpen)
-                      Positioned(
-                        left: w * (355 / 512),
-                        top: h * (875 / 1024),
-                        width: w * (68 / 512),
-                        height: h * (42 / 1024),
-                        child: Material(
-                          color: Colors.transparent,
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(20),
-                            splashColor: const Color(0xFF84E865).withValues(alpha: 0.25),
-                            highlightColor: const Color(0xFF84E865).withValues(alpha: 0.12),
-                            onTap: _openVoiceChatScreen,
-                            child: const SizedBox.expand(),
+                        const SizedBox(height: 6),
+                        Text(
+                          'Ask me about weed identification, removal methods, safe herbicides or farming tips.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            color: const Color(0xFF1B4332).withValues(alpha: 0.8),
+                            height: 1.4,
+                            fontWeight: FontWeight.w500,
                           ),
                         ),
-                      ),
+                        const SizedBox(height: 22),
 
-                    // 11b. Staged File Attachment Preview above Template Bottom Pill
-                    if (_pendingAttachmentPath != null)
-                      AnimatedPositioned(
-                        duration: const Duration(milliseconds: 180),
-                        curve: Curves.easeOutCubic,
-                        left: w * (24 / 512),
-                        right: w * (24 / 512),
-                        top: (isKeyboardOpen
-                                ? (visibleAreaHeight - (h * (64 / 1024)) - 12)
-                                : (h * (916 / 1024))) -
-                            68,
-                        child: _buildPendingAttachmentPreview(),
-                      ),
-
-                    // 12. Bottom Pill Input Bar: Active interactive elements (No green boundary)
-                    AnimatedPositioned(
-                      duration: const Duration(milliseconds: 180),
-                      curve: Curves.easeOutCubic,
-                      left: w * (24 / 512),
-                      right: w * (24 / 512),
-                      top: isKeyboardOpen
-                          ? (visibleAreaHeight - (h * (64 / 1024)) - 12)
-                          : (h * (916 / 1024)),
-                      height: h * (64 / 1024),
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: isKeyboardOpen ? Colors.white : Colors.transparent,
-                          borderRadius: BorderRadius.circular(32),
-                          border: null, // Strictly NO green boundary!
-                          boxShadow: isKeyboardOpen
-                              ? [
-                                  BoxShadow(
-                                    color: Colors.black.withValues(alpha: 0.15),
-                                    blurRadius: 10,
-                                    offset: const Offset(0, 3),
-                                  ),
-                                ]
-                              : null,
-                        ),
-                        child: Row(
+                        // 2x2 Quick-Action Frosted Cards
+                        Row(
                           children: [
-                            // Paperclip attachment button
-                            SizedBox(
-                              width: w * (54 / 512),
-                              height: double.infinity,
-                              child: Material(
-                                color: Colors.transparent,
-                                child: InkWell(
-                                  borderRadius: BorderRadius.circular(24),
-                                  onTap: _pickAndAnalyzeImage,
-                                  child: Icon(
-                                    Icons.attach_file_rounded,
-                                    color: isKeyboardOpen ? const Color(0xFF6B8A7A) : Colors.transparent,
-                                    size: 22,
-                                  ),
-                                ),
-                              ),
-                            ),
-
-                            // Text input field
                             Expanded(
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 4),
-                                child: TextField(
-                                  controller: _textController,
-                                  textInputAction: TextInputAction.send,
-                                  onSubmitted: _handleSubmitted,
-                                  style: const TextStyle(
-                                    fontSize: 14.5,
-                                    fontWeight: FontWeight.w600,
-                                    color: Color(0xFF1B4332),
-                                  ),
-                                  decoration: InputDecoration(
-                                    hintText: isKeyboardOpen ? 'Type your question...' : null,
-                                    hintStyle: const TextStyle(
-                                      fontSize: 14,
-                                      color: Color(0xFF6B8A7A),
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                    filled: false,
-                                    fillColor: Colors.transparent,
-                                    border: InputBorder.none,
-                                    enabledBorder: InputBorder.none,
-                                    focusedBorder: InputBorder.none,
-                                    disabledBorder: InputBorder.none,
-                                    errorBorder: InputBorder.none,
-                                    focusedErrorBorder: InputBorder.none,
-                                    isDense: true,
-                                    contentPadding: const EdgeInsets.symmetric(vertical: 8),
-                                  ),
-                                ),
+                              child: _buildRealisticActionCard(
+                                icon: Icons.camera_alt_outlined,
+                                title: 'Identify\nWeed',
+                                accentColor: const Color(0xFF2D6A4F),
+                                tintColor: const Color(0xFFE8F5E9),
+                                onTap: () {
+                                  HapticFeedback.lightImpact();
+                                  _showIdentifyWeedOptions();
+                                },
                               ),
                             ),
-
-                            // Mic button
-                            SizedBox(
-                              width: w * (56 / 512),
-                              height: double.infinity,
-                              child: Material(
-                                color: Colors.transparent,
-                                child: InkWell(
-                                  borderRadius: BorderRadius.circular(24),
-                                  onTap: _triggerVoiceInput,
-                                  child: Icon(
-                                    Icons.mic_none_rounded,
-                                    color: isKeyboardOpen ? const Color(0xFF6B8A7A) : Colors.transparent,
-                                    size: 22,
-                                  ),
-                                ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: _buildRealisticActionCard(
+                                icon: Icons.science_outlined,
+                                title: 'Removal\nMethod',
+                                accentColor: const Color(0xFF0077B6),
+                                tintColor: const Color(0xFFE3F2FD),
+                                onTap: () {
+                                  HapticFeedback.lightImpact();
+                                  _handleSubmitted(
+                                    'What are the most effective weed removal methods (mechanical, cultural, chemical, and biological) for crop protection?',
+                                  );
+                                },
                               ),
                             ),
-
-                            // Voice Chat button (crown + glowing green ring + waveform)
-                            SizedBox(
-                              width: w * (66 / 512),
-                              height: double.infinity,
-                              child: Material(
-                                color: Colors.transparent,
-                                child: InkWell(
-                                  borderRadius: BorderRadius.circular(24),
-                                  onTap: _openVoiceChatScreen,
-                                  child: Center(
-                                    child: isKeyboardOpen
-                                        ? Container(
-                                            width: 34,
-                                            height: 34,
-                                            decoration: BoxDecoration(
-                                              shape: BoxShape.circle,
-                                              color: const Color(0xFF153F00),
-                                              border: Border.all(
-                                                color: const Color(0xFF84E865),
-                                                width: 1.8,
-                                              ),
-                                              boxShadow: [
-                                                BoxShadow(
-                                                  color: const Color(0xFF84E865).withValues(alpha: 0.35),
-                                                  blurRadius: 6,
-                                                  spreadRadius: 1,
-                                                ),
-                                              ],
-                                            ),
-                                            child: const Icon(
-                                              Icons.graphic_eq_rounded,
-                                              color: Color(0xFF84E865),
-                                              size: 18,
-                                            ),
-                                          )
-                                        : const SizedBox.expand(),
-                                  ),
-                                ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _buildRealisticActionCard(
+                                icon: Icons.verified_user_outlined,
+                                title: 'Safe\nHerbicides',
+                                accentColor: const Color(0xFFE65100),
+                                tintColor: const Color(0xFFFFF3E0),
+                                onTap: () {
+                                  HapticFeedback.lightImpact();
+                                  _handleSubmitted(
+                                    'Which safe herbicides are recommended for weed control without harming crops or soil, and what are their safety precautions?',
+                                  );
+                                },
                               ),
                             ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: _buildRealisticActionCard(
+                                icon: Icons.eco_outlined,
+                                title: 'Farming\nTips',
+                                accentColor: const Color(0xFF6A1B9A),
+                                tintColor: const Color(0xFFF3E5F5),
+                                onTap: () {
+                                  HapticFeedback.lightImpact();
+                                  _handleSubmitted(
+                                    'What are the top practical farming tips, soil practices, and best methods for weed prevention?',
+                                  );
+                                },
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
 
-                            // Send button (green circle)
-                            SizedBox(
-                              width: w * (64 / 512),
-                              height: double.infinity,
-                              child: Material(
-                                color: Colors.transparent,
-                                child: InkWell(
-                                  borderRadius: BorderRadius.circular(24),
-                                  onTap: () => _handleSubmitted(_textController.text),
-                                  child: Center(
-                                    child: Container(
-                                      width: 38,
-                                      height: 38,
-                                      decoration: BoxDecoration(
-                                        shape: BoxShape.circle,
-                                        color: isKeyboardOpen ? const Color(0xFF1B4332) : Colors.transparent,
-                                      ),
-                                      child: Icon(
-                                        Icons.arrow_upward_rounded,
-                                        color: isKeyboardOpen ? Colors.white : Colors.transparent,
-                                        size: 20,
-                                      ),
-                                    ),
-                                  ),
-                                ),
+                // Staged attachment preview
+                if (_pendingAttachmentPath != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                    child: _buildPendingAttachmentPreview(),
+                  ),
+
+                // Voice Chat badge above composer
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Padding(
+                    padding: const EdgeInsets.only(right: 54, bottom: 6),
+                    child: GestureDetector(
+                      onTap: _openVoiceChatScreen,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF153F00),
+                          borderRadius: BorderRadius.circular(14),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.2),
+                              blurRadius: 6,
+                              offset: const Offset(0, 2),
+                            ),
+                          ],
+                        ),
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.graphic_eq_rounded, color: Color(0xFF84E865), size: 13),
+                            SizedBox(width: 4),
+                            Text(
+                              'Voice Chat',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
                           ],
                         ),
                       ),
                     ),
-                  ],
+                  ),
+                ),
+
+                // Bottom Composer Pill
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                  child: Container(
+                    height: 56,
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.96),
+                      borderRadius: BorderRadius.circular(30),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.14),
+                          blurRadius: 14,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: Row(
+                      children: [
+                        IconButton(
+                          icon: const Icon(Icons.attach_file_rounded, color: Color(0xFF52796F), size: 22),
+                          onPressed: _pickAndAnalyzeImage,
+                        ),
+                        Expanded(
+                          child: TextField(
+                            controller: _textController,
+                            textInputAction: TextInputAction.send,
+                            onSubmitted: _handleSubmitted,
+                            style: const TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF1B4332),
+                            ),
+                            decoration: const InputDecoration(
+                              hintText: 'Type your question...',
+                              hintStyle: TextStyle(
+                                fontSize: 14,
+                                color: Color(0xFF6B8A7A),
+                                fontWeight: FontWeight.w500,
+                              ),
+                              filled: false,
+                              fillColor: Colors.transparent,
+                              border: InputBorder.none,
+                              enabledBorder: InputBorder.none,
+                              focusedBorder: InputBorder.none,
+                              disabledBorder: InputBorder.none,
+                              errorBorder: InputBorder.none,
+                              focusedErrorBorder: InputBorder.none,
+                              isDense: true,
+                              contentPadding: EdgeInsets.symmetric(vertical: 8),
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.mic_none_rounded, color: Color(0xFF52796F), size: 22),
+                          onPressed: _triggerVoiceInput,
+                        ),
+                        GestureDetector(
+                          onTap: _openVoiceChatScreen,
+                          child: Container(
+                            width: 36,
+                            height: 36,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: const Color(0xFF153F00),
+                              border: Border.all(
+                                color: const Color(0xFF84E865),
+                                width: 1.6,
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: const Color(0xFF84E865).withValues(alpha: 0.35),
+                                  blurRadius: 6,
+                                  spreadRadius: 1,
+                                ),
+                              ],
+                            ),
+                            child: const Icon(
+                              Icons.graphic_eq_rounded,
+                              color: Color(0xFF84E865),
+                              size: 18,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        GestureDetector(
+                          onTap: () => _handleSubmitted(_textController.text),
+                          child: Container(
+                            width: 38,
+                            height: 38,
+                            decoration: const BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: Color(0xFF1B4332),
+                            ),
+                            child: const Icon(
+                              Icons.arrow_upward_rounded,
+                              color: Colors.white,
+                              size: 20,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRealisticActionCard({
+    required IconData icon,
+    required String title,
+    required Color accentColor,
+    required Color tintColor,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: Colors.white.withValues(alpha: 0.88),
+      borderRadius: BorderRadius.circular(20),
+      elevation: 0,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(20),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 18),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.9), width: 1.2),
+            boxShadow: [
+              BoxShadow(
+                color: const Color(0xFF1B4332).withValues(alpha: 0.08),
+                blurRadius: 14,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: tintColor,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Icon(icon, color: accentColor, size: 24),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                title,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF1B4332),
+                  height: 1.25,
                 ),
               ),
-            );
-          },
+            ],
+          ),
         ),
       ),
     );

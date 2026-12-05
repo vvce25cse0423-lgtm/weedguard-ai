@@ -53,6 +53,7 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
   bool _isDisposed = false;
   bool _isStartingListening = false;
   bool _querySubmitted = false;
+  bool _exitAfterSpeech = false;
 
   /// Monotonic epoch incremented on every phase/session transition so stale
   /// async STT, TTS, timer, and API callbacks are safely discarded.
@@ -185,6 +186,10 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
         if (_phase != _VoiceChatPhase.speaking || _speakSessionEpoch != _sessionEpoch) {
           return;
         }
+        if (_exitAfterSpeech) {
+          _handleCancelOrBack();
+          return;
+        }
         final completedEpoch = _speakSessionEpoch;
         setState(() {
           _setPhase(_VoiceChatPhase.idle);
@@ -202,6 +207,10 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
       },
       onError: (_) {
         if (!mounted || _isDisposed) return;
+        if (_exitAfterSpeech) {
+          _handleCancelOrBack();
+          return;
+        }
         if (_phase == _VoiceChatPhase.speaking && _speakSessionEpoch == _sessionEpoch) {
           setState(() {
             _setPhase(_VoiceChatPhase.idle);
@@ -557,6 +566,47 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
     });
   }
 
+  bool _isExitIntent(String text) {
+    final normalized = text.trim().toLowerCase().replaceAll(RegExp(r'[.!?]+$'), '');
+    if (normalized.isEmpty) return false;
+
+    final exactExit = RegExp(
+      r'^(stop|leave|close|exit|quit|bye|goodbye|good bye|see you|see ya|done|finish|finished|thank you|thanks|ಸಾಕು|ಬೈ|ನಿಲ್ಲಿಸಿ|ಮುಚ್ಚಿ|ಹೋಗಿ ಬರುತ್ತೇನೆ|बस|बाय|अलविदा|बंद करो|खत्म)$',
+    );
+    if (exactExit.hasMatch(normalized)) return true;
+
+    final phraseExit = RegExp(
+      r'\b(bye|goodbye|good bye|see you|see ya|end chat|end conversation|stop talking|leave the chat|leave conversation|exit voice|close voice|i am done|i\x27m done|that\x27s all|thats all|no more questions|thank you bye|thanks bye|saaku|hogibartini|hogi baruttene|mugisi|nillisi|alvida|band karo|bas karo|chalta hoon|chalti hoon)\b',
+    );
+    if (phraseExit.hasMatch(normalized)) return true;
+
+    const nativeExitPhrases = [
+      'ಹೋಗಿ ಬರುತ್ತೇನೆ',
+      'ಸಾಕು',
+      'ಮುಗಿಸಿ',
+      'ನಿಲ್ಲಿಸಿ',
+      'ಧನ್ಯವಾದ ಬೈ',
+      'ಬಂದ್ ಮಾಡಿ',
+      'अलविदा',
+      'बंद करो',
+      'बंद कीजिए',
+      'रुक जाओ',
+      'धन्यवाद बाय',
+      'बस करो',
+    ];
+    return nativeExitPhrases.any((p) => normalized.contains(p));
+  }
+
+  String _buildFarewellMessage(String lang) {
+    if (lang == 'kn') {
+      return 'ಧನ್ಯವಾದಗಳು! ಉತ್ತಮ ಬೆಳೆಗಾಗಿ ಶುಭಾಶಯಗಳು. ಮತ್ತೆ ಸಿಗೋಣ!';
+    }
+    if (lang == 'hi') {
+      return 'धन्यवाद! आपकी अच्छी फसल की शुभकामनाएँ। फिर मिलेंगे!';
+    }
+    return 'Thank you! Wishing you a healthy harvest. Goodbye!';
+  }
+
   Future<void> _submitQuery(String query, int fromEpoch) async {
     if (query.isEmpty || _isDisposed || _querySubmitted || fromEpoch != _sessionEpoch) {
       return;
@@ -574,6 +624,25 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
     if (!mounted || _isDisposed || _sessionEpoch != submitEpoch) return;
 
     final detectedLang = _detectLanguage(query);
+    if (_isExitIntent(query)) {
+      final farewell = _buildFarewellMessage(detectedLang);
+      _exitAfterSpeech = true;
+      _speakSessionEpoch = submitEpoch;
+      setState(() {
+        _activeLanguageCode = detectedLang;
+        _aiResponseText = farewell;
+        _setPhase(_VoiceChatPhase.speaking);
+        _errorText = null;
+      });
+      // Safety timer in case TTS engine does not fire onComplete
+      _restartTimer = Timer(const Duration(seconds: 5), () {
+        if (mounted && !_isDisposed && _exitAfterSpeech) {
+          _handleCancelOrBack();
+        }
+      });
+      await _ttsHelper.speak(farewell, fallbackLanguageCode: detectedLang);
+      return;
+    }
     final isFirstMessage = _conversationHistory.where((m) => m.sender == MessageSender.user).isEmpty;
 
     final userMsg = ChatMessage(
