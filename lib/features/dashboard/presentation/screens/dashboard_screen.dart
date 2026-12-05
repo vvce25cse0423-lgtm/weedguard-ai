@@ -1688,17 +1688,14 @@ class _TipOfTheDay extends StatelessWidget {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: const Icon(
-                    Icons.lightbulb_outline_rounded,
-                    color: Color(0xFFFFD54F),
-                    size: 26,
+                SizedBox(
+                  width: 46,
+                  height: 46,
+                  child: Image.asset(
+                    'assets/images/farming_tip_bulb.png',
+                    width: 46,
+                    height: 46,
+                    fit: BoxFit.contain,
                   ),
                 ),
                 const SizedBox(width: 12),
