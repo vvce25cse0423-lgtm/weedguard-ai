@@ -1239,11 +1239,16 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
                         onPressed: _handleCancelOrBack,
                       ),
                       ClipOval(
-                        child: Image.asset(
-                          'assets/images/app_icon.png',
+                        child: SizedBox(
                           width: 30,
                           height: 30,
-                          fit: BoxFit.cover,
+                          child: Transform.scale(
+                            scale: 1.28,
+                            child: Image.asset(
+                              'assets/images/app_icon.png',
+                              fit: BoxFit.cover,
+                            ),
+                          ),
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -1323,35 +1328,6 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
                     ],
                   ),
                 ),
-
-                // Farm Context Indicator Pill (if loaded)
-                if (_farmContext != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF84E865).withValues(alpha: 0.16),
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: const Color(0xFF84E865).withValues(alpha: 0.4)),
-                      ),
-                      child: const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.eco_rounded, color: Color(0xFF84E865), size: 13),
-                          SizedBox(width: 5),
-                          Text(
-                            'Field & Scan Memory Active',
-                            style: TextStyle(
-                              color: Color(0xFFD8F3DC),
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
 
                 // Live Transcript / Status Bubble Card
                 Expanded(
