@@ -20,102 +20,170 @@ class DetectionOverlayPainter extends CustomPainter {
     return _cropKeywords.any((k) => lower.contains(k));
   }
 
-  // Pre-configured proportional boxes across quadrants for visual clarity
-  static const _syntheticBoxes = [
-    Rect.fromLTWH(0.08, 0.18, 0.38, 0.44), // Upper-left
-    Rect.fromLTWH(0.54, 0.14, 0.38, 0.42), // Upper-right
-    Rect.fromLTWH(0.12, 0.52, 0.36, 0.40), // Lower-left
-    Rect.fromLTWH(0.52, 0.50, 0.40, 0.42), // Lower-right
-    Rect.fromLTWH(0.28, 0.28, 0.44, 0.46), // Center
-    Rect.fromLTWH(0.32, 0.10, 0.36, 0.38), // Upper-center
-    Rect.fromLTWH(0.30, 0.54, 0.38, 0.38), // Lower-center
+  // Compact, well-spaced non-overlapping regions when AI doesn't return per-instance boxes
+  static const _compactSlots = [
+    Rect.fromLTWH(0.06, 0.22, 0.34, 0.34), // Left-upper
+    Rect.fromLTWH(0.56, 0.26, 0.34, 0.32), // Right-mid (avoids top-right AI badge)
+    Rect.fromLTWH(0.10, 0.58, 0.34, 0.32), // Left-lower
+    Rect.fromLTWH(0.52, 0.60, 0.36, 0.30), // Right-lower
   ];
+
+  double _iou(Rect a, Rect b) {
+    final inter = a.intersect(b);
+    if (inter.isEmpty) return 0.0;
+    final interArea = inter.width * inter.height;
+    final unionArea = (a.width * a.height) + (b.width * b.height) - interArea;
+    return unionArea <= 0 ? 0.0 : interArea / unionArea;
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
     const textStyle = TextStyle(
       color: Colors.white,
-      fontSize: 10,
+      fontSize: 10.5,
       fontWeight: FontWeight.w700,
       letterSpacing: 0.2,
     );
 
-    // Filter to valid detections to display
-    final displayDetections = detections.where((d) => d.label.trim().isNotEmpty).toList();
-    if (displayDetections.isEmpty) return;
+    final valid = detections.where((d) => d.label.trim().isNotEmpty).toList();
+    if (valid.isEmpty) return;
 
-    for (int i = 0; i < displayDetections.length; i++) {
-      final d = displayDetections[i];
-      final isCrop = _isCrop(d);
+    // Deduplicate detections without distinct bounding boxes into 1 entry per species with count
+    final List<({WeedDetection det, int count, Rect rect, bool isCrop})> items = [];
+    final Map<String, int> noBoxCounts = {};
+    final Map<String, WeedDetection> noBoxSample = {};
 
-      // Red boundaries for both identified crop and weeds
-      const primaryColor = Color(0xFFE53935);
-      final glowColor = primaryColor.withOpacity(0.35);
-
-      final Rect rect;
-      if (d.boundingBox != null) {
-        rect = Rect.fromLTWH(
-          d.boundingBox!.x * size.width,
-          d.boundingBox!.y * size.height,
-          d.boundingBox!.width * size.width,
-          d.boundingBox!.height * size.height,
+    for (final d in valid) {
+      if (d.boundingBox != null &&
+          d.boundingBox!.width > 0.02 &&
+          d.boundingBox!.height > 0.02) {
+        final rawRect = Rect.fromLTWH(
+          (d.boundingBox!.x * size.width).clamp(4.0, size.width - 40.0),
+          (d.boundingBox!.y * size.height).clamp(4.0, size.height - 40.0),
+          (d.boundingBox!.width * size.width).clamp(32.0, size.width - 8.0),
+          (d.boundingBox!.height * size.height).clamp(32.0, size.height - 8.0),
         );
+        // Skip heavily overlapping boxes of the same class
+        final overlaps = items.any((existing) =>
+            existing.isCrop == _isCrop(d) && _iou(existing.rect, rawRect) > 0.45);
+        if (!overlaps && items.length < 5) {
+          items.add((det: d, count: 1, rect: rawRect, isCrop: _isCrop(d)));
+        }
       } else {
-        // Fallback boundary box scaled to image canvas
-        final normRect = _syntheticBoxes[i % _syntheticBoxes.length];
-        rect = Rect.fromLTWH(
-          normRect.left * size.width,
-          normRect.top * size.height,
-          normRect.width * size.width,
-          normRect.height * size.height,
-        );
+        final key = '${_isCrop(d) ? 'C' : 'W'}:${d.label.toLowerCase()}';
+        noBoxCounts[key] = (noBoxCounts[key] ?? 0) + 1;
+        noBoxSample.putIfAbsent(key, () => d);
       }
+    }
 
+    int slotIdx = 0;
+    // Place crop first, then weeds in non-overlapping compact slots (max 4 total)
+    final sortedKeys = noBoxSample.keys.toList()
+      ..sort((a, b) => a.startsWith('C:') ? -1 : (b.startsWith('C:') ? 1 : 0));
+
+    for (final key in sortedKeys) {
+      if (items.length >= 4 || slotIdx >= _compactSlots.length) break;
+      final d = noBoxSample[key]!;
+      final count = noBoxCounts[key] ?? 1;
+      final norm = _compactSlots[slotIdx++];
+      final rect = Rect.fromLTWH(
+        norm.left * size.width,
+        norm.top * size.height,
+        norm.width * size.width,
+        norm.height * size.height,
+      );
+      items.add((det: d, count: count, rect: rect, isCrop: _isCrop(d)));
+    }
+
+    // Reserve top-right "AI Analysis" badge area so labels never collide with it
+    final List<Rect> placedLabels = [
+      Rect.fromLTWH(size.width - 135, 0, 135, 42),
+    ];
+
+    for (final item in items) {
+      final d = item.det;
+      final isCrop = item.isCrop;
+      final rect = item.rect;
+
+      // Green for identified crop, crisp red-orange for invasive weeds
+      final primaryColor =
+          isCrop ? const Color(0xFF2E7D32) : const Color(0xFFE53935);
+
+      // 1. Very light translucent tint so underlying foliage stays completely clear
+      final fillPaint = Paint()
+        ..color = primaryColor.withValues(alpha: 0.07)
+        ..style = PaintingStyle.fill;
       final rrect = RRect.fromRectAndRadius(rect, const Radius.circular(8));
+      canvas.drawRRect(rrect, fillPaint);
 
-      // 1. Subtle glow
-      final glowPaint = Paint()
-        ..color = glowColor
+      // 2. Thin subtle outer border
+      final thinBorder = Paint()
+        ..color = primaryColor.withValues(alpha: 0.55)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 4.0
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3);
-      canvas.drawRRect(rrect, glowPaint);
+        ..strokeWidth = 1.4;
+      canvas.drawRRect(rrect, thinBorder);
 
-      // 2. Main sleek red border
-      final boxPaint = Paint()
+      // 3. Crisp CV corner brackets
+      final bracketLen = math.min(14.0, math.min(rect.width, rect.height) * 0.25);
+      final bracketPaint = Paint()
         ..color = primaryColor
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.4;
-      canvas.drawRRect(rrect, boxPaint);
+        ..strokeWidth = 2.6
+        ..strokeCap = StrokeCap.round;
 
-      // 3. Pill badge at top-left
+      // Top-left
+      canvas.drawLine(rect.topLeft, rect.topLeft + Offset(bracketLen, 0), bracketPaint);
+      canvas.drawLine(rect.topLeft, rect.topLeft + Offset(0, bracketLen), bracketPaint);
+      // Top-right
+      canvas.drawLine(rect.topRight, rect.topRight + Offset(-bracketLen, 0), bracketPaint);
+      canvas.drawLine(rect.topRight, rect.topRight + Offset(0, bracketLen), bracketPaint);
+      // Bottom-left
+      canvas.drawLine(rect.bottomLeft, rect.bottomLeft + Offset(bracketLen, 0), bracketPaint);
+      canvas.drawLine(rect.bottomLeft, rect.bottomLeft + Offset(0, -bracketLen), bracketPaint);
+      // Bottom-right
+      canvas.drawLine(rect.bottomRight, rect.bottomRight + Offset(-bracketLen, 0), bracketPaint);
+      canvas.drawLine(rect.bottomRight, rect.bottomRight + Offset(0, -bracketLen), bracketPaint);
+
+      // 4. Non-overlapping pill badge
       final translatedName = l10n != null
           ? (isCrop ? l10n!.translateCrop(d.label) : l10n!.translateWeed(d.label))
           : d.label;
       final shortName = translatedName.split('(').first.trim();
       final tag = isCrop ? 'Crop: ' : 'Weed: ';
+      final countSuffix = item.count > 1 ? ' ×${item.count}' : '';
       final confPercent = (d.confidence * 100).toStringAsFixed(0);
-      final label = "$tag$shortName $confPercent%";
+      final label = '$tag$shortName$countSuffix ($confPercent%)';
+
       final tp = TextPainter(
         text: TextSpan(text: label, style: textStyle),
         textDirection: TextDirection.ltr,
       )..layout();
 
       const badgeH = 20.0;
-      final badgeW = tp.width + 12;
-      final badgeTop = math.max(4.0, rect.top - badgeH - 2);
-      final badgeLeft = math.min(size.width - badgeW - 4, math.max(4.0, rect.left));
-      final badgeRRect = RRect.fromRectAndRadius(
-        Rect.fromLTWH(badgeLeft, badgeTop, badgeW, badgeH),
-        const Radius.circular(6),
-      );
+      final badgeW = math.min(size.width - 12, tp.width + 12);
+      double badgeTop = math.max(6.0, rect.top - badgeH - 3);
+      double badgeLeft = math.min(size.width - badgeW - 6, math.max(6.0, rect.left));
+      Rect badgeRect = Rect.fromLTWH(badgeLeft, badgeTop, badgeW, badgeH);
 
+      // If colliding with an already-placed label or the AI Analysis badge, place inside top of box
+      if (placedLabels.any((p) => p.overlaps(badgeRect))) {
+        badgeTop = (rect.top + 6).clamp(6.0, size.height - badgeH - 6);
+        badgeRect = Rect.fromLTWH(badgeLeft, badgeTop, badgeW, badgeH);
+      }
+      if (placedLabels.any((p) => p.overlaps(badgeRect))) {
+        badgeTop = (rect.bottom - badgeH - 6).clamp(6.0, size.height - badgeH - 6);
+        badgeRect = Rect.fromLTWH(badgeLeft, badgeTop, badgeW, badgeH);
+      }
+
+      placedLabels.add(badgeRect);
+
+      final badgeRRect = RRect.fromRectAndRadius(badgeRect, const Radius.circular(6));
       final badgePaint = Paint()
-        ..color = primaryColor
+        ..color = primaryColor.withValues(alpha: 0.92)
         ..style = PaintingStyle.fill;
       canvas.drawRRect(badgeRRect, badgePaint);
 
-      tp.paint(canvas, Offset(badgeLeft + 6, badgeTop + 2.5));
+      tp.paint(canvas, Offset(badgeRect.left + 6, badgeRect.top + 2.5));
     }
   }
 
