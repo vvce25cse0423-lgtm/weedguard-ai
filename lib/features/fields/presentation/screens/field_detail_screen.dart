@@ -354,6 +354,7 @@ class _FieldInfoCard extends StatelessWidget {
           // Area with Editable Acres Button
           _InfoRow(
             icon: Icons.straighten_rounded,
+            iconAsset: 'assets/images/add_field_area.png',
             label: 'Area',
             value: '${acres.toStringAsFixed(2)} Acres (${hectares.toStringAsFixed(2)} ha)',
             trailing: InkWell(
@@ -505,6 +506,7 @@ class _InfoRow extends StatelessWidget {
                     width: 34,
                     height: 34,
                     fit: BoxFit.cover,
+                    filterQuality: FilterQuality.high,
                   ),
                 )
               : Icon(icon, size: 18, color: const Color(0xFF2D6A4F)),
