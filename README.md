@@ -70,6 +70,7 @@ Instead of applying uniform, wasteful chemical blanket sprays across whole field
 - **Single-Page Agronomy PDF Reports:** Crisp 1-page shareable PDF reports with EXIF-oriented high-res scan snapshots, species breakdown, herbicide prescriptions, and KVK safety guidelines.
 - **Smart Crop/Weed/Weather Spray Alerts:** Dashboard spray-window monitor combining crop sensitivity, detected weeds, GPS location, and live OpenWeatherMap 3-hour forecasts to trigger system and in-app notifications.
 - **Natural Voice Assistant & Multilingual UI:** Shared `NaturalTtsHelper` neural/network TTS voice across Voice Chat, Text Chat, and Analysis Result Read Aloud, with native localized UI in Kannada, Hindi, and English.
+- **Centralized User Feedback (Supabase):** Ratings, feature tags, and suggestions from *Rate our App* and *Help & Feedback* sync to Supabase (`app_feedback`) with local `SharedPreferences` fallback.
 
 ### 🗺️ 2. Total Priority Zones Farmland Sketch
 - **Farmland Visual Parcel Sketch:** Accessible directly from the crop field folder, showing a layout grid of all scanned images recorded for that field.
@@ -209,6 +210,7 @@ weedguard-fixed/
 │   │   └── spray_window/      # Meteorological spray suitability calculator
 │   └── shared/
 │       ├── models/            # ScanModel, FieldModel, DetectionResultModel, ZoneData
+│       ├── services/          # WeedDetectionService, OfflineWeedDetector, FeedbackService
 │       └── widgets/           # Reusable thumbnail loaders, badges, offline banners
 ├── test/                      # Unit & widget test suites
 ├── .github/
