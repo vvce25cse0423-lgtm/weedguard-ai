@@ -2,7 +2,7 @@ class AppConstants {
   AppConstants._();
 
   static const String appName = 'WeedGuard';
-  static const String appVersion = '1.0.0';
+  static const String appVersion = 'V1.0';
 
   // Supabase
   static const String supabaseUrl = String.fromEnvironment(

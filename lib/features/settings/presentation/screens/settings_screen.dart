@@ -158,7 +158,7 @@ class SettingsScreen extends ConsumerWidget {
               else
                 const SizedBox(width: 18),
               const SizedBox(width: 8),
-              const Text('Metric (kg, ha, km)'),
+              const Text('Metric (Kg, acre, Km)'),
             ]),
           ),
           SimpleDialogOption(
@@ -172,7 +172,7 @@ class SettingsScreen extends ConsumerWidget {
               else
                 const SizedBox(width: 18),
               const SizedBox(width: 8),
-              const Text('Imperial (lb, acre, mi)'),
+              const Text('Imperial (lb, ha, mi)'),
             ]),
           ),
         ],
@@ -182,17 +182,27 @@ class SettingsScreen extends ConsumerWidget {
 
   void _showPrivacyPolicy(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final lang = l10n.locale.languageCode;
+    final policyText = lang == 'kn'
+        ? 'ವೀಡ್‌ಗಾರ್ಡ್ AI ಕಳೆ ಗುರುತಿಸುವಿಕೆ, ಹವಾಮಾನ ಮತ್ತು ಸಿಂಪರಣಾ ಎಚ್ಚರಿಕೆಗಳನ್ನು ನೀಡಲು ಮಾತ್ರ ಹೊಲದ ಚಿತ್ರಗಳು ಮತ್ತು ಸ್ಥಳದ ಮಾಹಿತಿಯನ್ನು ಬಳಸುತ್ತದೆ.\n\n'
+            'ನಿಮ್ಮ ಡೇಟಾವನ್ನು ಸುರಕ್ಷಿತವಾಗಿ ಸಂಗ್ರಹಿಸಲಾಗುತ್ತದೆ ಮತ್ತು ಯಾವುದೇ ಮೂರನೇ ವ್ಯಕ್ತಿಗಳೊಂದಿಗೆ ಹಂಚಿಕೊಳ್ಳಲಾಗುವುದಿಲ್ಲ.\n\n'
+            'ನೀವು ಯಾವುದೇ ಸಮಯದಲ್ಲಿ ಈ ಸೆಟ್ಟಿಂಗ್‌ಗಳ ಪರದೆಯಿಂದ ನಿಮ್ಮ ಖಾತೆ ಮತ್ತು ಅದಕ್ಕೆ ಸಂಬಂಧಿಸಿದ ಎಲ್ಲಾ ಡೇಟಾವನ್ನು ಅಳಿಸಬಹುದು.'
+        : (lang == 'hi'
+            ? 'वीडगार्ड AI केवल खरपतवार पहचान, मौसम और छिड़काव अलर्ट प्रदान करने के लिए खेत की तस्वीरों और स्थान डेटा का उपयोग करता है।\n\n'
+                'आपका डेटा सुरक्षित रूप से संग्रहीत किया जाता है और किसी तीसरे पक्ष के साथ साझा नहीं किया जाता है।\n\n'
+                'आप किसी भी समय इस सेटिंग्स स्क्रीन से अपना खाता और सभी संबंधित डेटा हटा सकते हैं।'
+            : 'WeedGuard AI collects field images and location data solely to provide weed detection, weather-based spray alerts, and agronomy guidance.\n\n'
+                'Your data is stored securely and never shared with third parties.\n\n'
+                'Images and voice queries are processed only to deliver accurate crop and weed recommendations.\n\n'
+                'You may delete your account and all associated data at any time from this settings screen.');
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(l10n.privacyPolicy),
-        content: const SingleChildScrollView(
+        content: SingleChildScrollView(
           child: Text(
-            'WeedGuard AI collects field images and location data solely to provide weed detection services.\n\n'
-            'Your data is stored securely and never shared with third parties.\n\n'
-            'Images are processed by AI models and may be used to improve detection accuracy.\n\n'
-            'You may delete your account and all associated data at any time from this settings screen.',
-            style: TextStyle(fontSize: 13, height: 1.6),
+            policyText,
+            style: const TextStyle(fontSize: 13, height: 1.6),
           ),
         ),
         actions: [
@@ -216,7 +226,9 @@ class SettingsScreen extends ConsumerWidget {
             ? 'हिंदी'
             : 'English';
 
-    final unitsLabel = units == 'imperial' ? l10n.imperial : l10n.metric;
+    final unitsLabel = units == 'imperial'
+        ? '${l10n.imperial} (lb, ha, mi)'
+        : '${l10n.metric} (Kg, acre, Km)';
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
@@ -349,13 +361,21 @@ class SettingsScreen extends ConsumerWidget {
             _Tile(
               icon: Icons.star_rate_rounded,
               label: l10n.get('rate_our_app'),
-              trailing: const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.star_rounded, color: Color(0xFFFFB300), size: 18),
-                  SizedBox(width: 2),
-                  Text('5.0', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFFE65100))),
-                ],
+              trailing: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFF8E1),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFFFE082)),
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.star_rounded, color: Color(0xFFFFB300), size: 16),
+                    SizedBox(width: 3),
+                    Text('5.0', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFFE65100))),
+                  ],
+                ),
               ),
               onTap: () => RateAppDialog.show(context),
             ),
@@ -396,13 +416,15 @@ class SettingsScreen extends ConsumerWidget {
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
             child: SizedBox(
               width: double.infinity,
-              child: TextButton.icon(
+              child: OutlinedButton.icon(
                 onPressed: () => _deleteAccount(context, ref),
-                icon: const Icon(Icons.delete_forever_rounded, color: AppColors.error, size: 18),
+                icon: const Icon(Icons.delete_forever_rounded, color: AppColors.error, size: 20),
                 label: Text(l10n.deleteAccount,
-                    style: const TextStyle(color: AppColors.error, fontWeight: FontWeight.w600, fontSize: 14)),
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
+                    style: const TextStyle(color: AppColors.error, fontWeight: FontWeight.w600, fontSize: 15)),
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  backgroundColor: const Color(0xFFFFF5F4),
+                  side: BorderSide(color: AppColors.error.withValues(alpha: 0.45), width: 1.2),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                 ),
               ),

@@ -151,6 +151,16 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
                     AppLocalizations.of(context).loadingFarm,
                     style: const TextStyle(fontSize: 13, color: Colors.white70, fontWeight: FontWeight.w400),
                   ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'V1.0',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Colors.white60,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0.8,
+                    ),
+                  ),
                 ],
               ),
             ),

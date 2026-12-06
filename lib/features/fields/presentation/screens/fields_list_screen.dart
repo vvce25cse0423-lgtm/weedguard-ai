@@ -483,9 +483,9 @@ class _AddFieldButton extends StatelessWidget {
                   child: const Icon(Icons.add, size: 18, color: Colors.white),
                 ),
                 const SizedBox(width: 12),
-                const Text(
-                  'Add field',
-                  style: TextStyle(
+                Text(
+                  AppLocalizations.of(context).addField,
+                  style: const TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
                   ),

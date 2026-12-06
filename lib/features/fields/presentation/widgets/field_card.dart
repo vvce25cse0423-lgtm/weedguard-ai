@@ -7,6 +7,26 @@ class FieldCard extends StatelessWidget {
 
   const FieldCard({super.key, required this.field, required this.onTap});
 
+  static String _cropIconAsset(String crop) {
+    return switch (crop.trim().toLowerCase()) {
+      'onion' => 'assets/images/add_field_crop.png',
+      'tomato' => 'assets/images/crop_tomato.png',
+      'potato' => 'assets/images/crop_potato.png',
+      'chilli' => 'assets/images/crop_chilli.png',
+      'rice' || 'paddy' => 'assets/images/crop_rice.png',
+      'wheat' => 'assets/images/crop_wheat.png',
+      'sugarcane' => 'assets/images/crop_sugarcane.png',
+      'cotton' => 'assets/images/crop_cotton.png',
+      'maize' => 'assets/images/crop_maize.png',
+      'soybean' => 'assets/images/crop_soybean.png',
+      'pulses' => 'assets/images/crop_pulses.png',
+      'vegetables' => 'assets/images/crop_vegetables.png',
+      'groundnut' => 'assets/images/crop_groundnut.png',
+      'sunflower' => 'assets/images/crop_sunflower.png',
+      _ => 'assets/images/crop_other.png',
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     return Material(
@@ -22,7 +42,7 @@ class FieldCard extends StatelessWidget {
             border: Border.all(color: const Color(0xFFE8F0E8), width: 1.2),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(0.04),
+                color: Colors.black.withValues(alpha: 0.04),
                 blurRadius: 10,
                 offset: const Offset(0, 3),
               ),
@@ -34,21 +54,19 @@ class FieldCard extends StatelessWidget {
                 width: 48,
                 height: 48,
                 decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFFE8F5E9), Color(0xFFD8F3DC)],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
+                  color: const Color(0xFFEBF7EC),
                   borderRadius: BorderRadius.circular(14),
-                  boxShadow: [
-                    BoxShadow(
-                      color: const Color(0xFF2D6A4F).withOpacity(0.08),
-                      blurRadius: 6,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
+                  border: Border.all(color: const Color(0xFFD5EAD7), width: 1),
                 ),
-                child: const Icon(Icons.grass_rounded, color: Color(0xFF2D6A4F), size: 24),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(13),
+                  child: Image.asset(
+                    _cropIconAsset(field.cropType),
+                    width: 48,
+                    height: 48,
+                    fit: BoxFit.cover,
+                  ),
+                ),
               ),
               const SizedBox(width: 14),
               Expanded(
