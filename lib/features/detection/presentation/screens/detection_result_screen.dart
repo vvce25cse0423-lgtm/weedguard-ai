@@ -426,56 +426,28 @@ class _AnalysisResultsScreenState extends State<_AnalysisResultsScreen> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   // One-Tap WhatsApp / PDF Share Button
-                  Material(
-                    borderRadius: BorderRadius.circular(26),
-                    elevation: 2,
-                    color: Colors.transparent,
-                    child: InkWell(
-                      onTap: _isGeneratingPdf ? null : _shareReport,
-                      borderRadius: BorderRadius.circular(26),
-                      child: Ink(
-                        height: 52,
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(26),
-                          gradient: LinearGradient(
-                            colors: _isGeneratingPdf
-                                ? [const Color(0xFF81C784), const Color(0xFF66BB6A)]
-                                : [const Color(0xFF28D158), const Color(0xFF118E34)],
-                          ),
-                        ),
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            _isGeneratingPdf
-                                ? const SizedBox(
-                                    width: 22,
-                                    height: 22,
-                                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                                  )
-                                : const Icon(Icons.share_rounded, size: 22, color: Colors.white),
-                            Expanded(
-                              child: Text(
-                                _isGeneratingPdf ? 'Generating PDF...' : 'Share Report via WhatsApp / PDF',
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 14.5,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: 0.2,
-                                ),
-                              ),
-                            ),
-                            ClipOval(
-                              child: Image.asset(
-                                'assets/images/ar_whatsapp_icon.png',
-                                width: 30,
-                                height: 30,
-                                fit: BoxFit.cover,
-                              ),
-                            ),
-                          ],
-                        ),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 50,
+                    child: ElevatedButton.icon(
+                      onPressed: _isGeneratingPdf ? null : _shareReport,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF25D366),
+                        foregroundColor: Colors.white,
+                        disabledBackgroundColor: const Color(0xFF25D366).withOpacity(0.6),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        elevation: 1,
+                      ),
+                      icon: _isGeneratingPdf
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                            )
+                          : const Icon(Icons.share_rounded, size: 20, color: Colors.white),
+                      label: Text(
+                        _isGeneratingPdf ? 'Generating PDF...' : 'Share Report via WhatsApp / PDF',
+                        style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, letterSpacing: 0.2),
                       ),
                     ),
                   ),
@@ -485,38 +457,16 @@ class _AnalysisResultsScreenState extends State<_AnalysisResultsScreen> {
                       Expanded(
                         child: SizedBox(
                           height: 48,
-                          child: OutlinedButton(
+                          child: OutlinedButton.icon(
                             onPressed: widget.onViewFieldZones,
                             style: OutlinedButton.styleFrom(
-                              backgroundColor: Colors.white,
                               foregroundColor: const Color(0xFF1B5E20),
-                              side: const BorderSide(color: Color(0xFF1B5E20), width: 1.4),
-                              padding: const EdgeInsets.symmetric(horizontal: 10),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                              side: const BorderSide(color: Color(0xFF1B5E20), width: 1.5),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                             ),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                const Icon(Icons.grid_view_rounded, size: 18),
-                                const SizedBox(width: 6),
-                                Flexible(
-                                  child: Text(
-                                    AppLocalizations.of(context).viewFieldZones,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    textAlign: TextAlign.center,
-                                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, height: 1.15),
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                                Image.asset(
-                                  'assets/images/ar_map_pin.png',
-                                  width: 24,
-                                  height: 24,
-                                  fit: BoxFit.contain,
-                                ),
-                              ],
-                            ),
+                            icon: const Icon(Icons.grid_view_rounded, size: 18),
+                            label: Text(AppLocalizations.of(context).viewFieldZones,
+                                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
                           ),
                         ),
                       ),
@@ -529,12 +479,12 @@ class _AnalysisResultsScreenState extends State<_AnalysisResultsScreen> {
                             style: ElevatedButton.styleFrom(
                               backgroundColor: const Color(0xFF1B5E20),
                               foregroundColor: Colors.white,
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                              elevation: 1,
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                              elevation: 0,
                             ),
-                            icon: const Icon(Icons.qr_code_scanner_rounded, size: 18),
+                            icon: const Icon(Icons.save_alt_rounded, size: 18),
                             label: const Text('Save Scan',
-                                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
+                                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
                           ),
                         ),
                       ),
@@ -1222,8 +1172,8 @@ class _HerbicideRecommendations extends StatelessWidget {
               borderRadius: BorderRadius.circular(20),
             ),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Image.asset('assets/images/ar_herbicide_flask.png', width: 18, height: 18, fit: BoxFit.contain),
-              const SizedBox(width: 6),
+              const Icon(Icons.science_outlined, color: Color(0xFFE65100), size: 14),
+              const SizedBox(width: 5),
               Text(AppLocalizations.of(context).herbicideRec, style: const TextStyle(
                 fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFFE65100))),
             ]),
@@ -1247,38 +1197,10 @@ class _HerbicideRecommendations extends StatelessWidget {
                   borderRadius: BorderRadius.only(topLeft: Radius.circular(12), topRight: Radius.circular(12)),
                 ),
                 child: Row(children: [
-                  Expanded(
-                    flex: 3,
-                    child: Row(children: [
-                      Image.asset('assets/images/ar_table_weed.png', width: 15, height: 15, fit: BoxFit.contain),
-                      const SizedBox(width: 4),
-                      Flexible(child: Text(AppLocalizations.of(context).weedCol, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF5C5C5C)), overflow: TextOverflow.ellipsis)),
-                    ]),
-                  ),
-                  Expanded(
-                    flex: 3,
-                    child: Row(children: [
-                      Image.asset('assets/images/ar_table_herbicide.png', width: 15, height: 15, fit: BoxFit.contain),
-                      const SizedBox(width: 4),
-                      Flexible(child: Text(AppLocalizations.of(context).herbicide, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF5C5C5C)), overflow: TextOverflow.ellipsis)),
-                    ]),
-                  ),
-                  Expanded(
-                    flex: 2,
-                    child: Row(children: [
-                      Image.asset('assets/images/ar_table_dose.png', width: 15, height: 15, fit: BoxFit.contain),
-                      const SizedBox(width: 4),
-                      Flexible(child: Text(AppLocalizations.of(context).dose, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF5C5C5C)), overflow: TextOverflow.ellipsis)),
-                    ]),
-                  ),
-                  Expanded(
-                    flex: 2,
-                    child: Row(children: [
-                      Image.asset('assets/images/ar_table_type.png', width: 15, height: 15, fit: BoxFit.contain),
-                      const SizedBox(width: 4),
-                      Flexible(child: Text(AppLocalizations.of(context).type, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF5C5C5C)), overflow: TextOverflow.ellipsis)),
-                    ]),
-                  ),
+                  Expanded(flex: 3, child: Text(AppLocalizations.of(context).weedCol, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF5C5C5C)))),
+                  Expanded(flex: 3, child: Text(AppLocalizations.of(context).herbicide, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF5C5C5C)))),
+                  Expanded(flex: 2, child: Text(AppLocalizations.of(context).dose, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF5C5C5C)))),
+                  Expanded(flex: 2, child: Text(AppLocalizations.of(context).type, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF5C5C5C)))),
                 ]),
               ),
               const Divider(height: 1, color: Color(0xFFFFE0B2)),
@@ -1356,14 +1278,13 @@ class _HerbicideRecommendations extends StatelessWidget {
                 ),
                 child: Row(
                   children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: Image.asset(
-                        'assets/images/ar_amazon_bag.png',
-                        width: 32,
-                        height: 36,
-                        fit: BoxFit.contain,
+                    Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: const BoxDecoration(
+                        color: Color(0xFFFF8F00),
+                        shape: BoxShape.circle,
                       ),
+                      child: const Icon(Icons.shopping_bag_rounded, color: Colors.white, size: 14),
                     ),
                     const SizedBox(width: 10),
                     const Expanded(
