@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/services.dart';
+import 'package:image/image.dart' as img;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:share_plus/share_plus.dart';
@@ -20,7 +21,21 @@ class AgronomyPdfReportService {
     Uint8List? imageBytes;
     if (result.imagePath != null && File(result.imagePath!).existsSync()) {
       try {
-        imageBytes = await File(result.imagePath!).readAsBytes();
+        final rawBytes = await File(result.imagePath!).readAsBytes();
+        final decoded = img.decodeImage(rawBytes);
+        if (decoded != null) {
+          var oriented = img.bakeOrientation(decoded);
+          if (oriented.width > 1600) {
+            oriented = img.copyResize(
+              oriented,
+              width: 1600,
+              interpolation: img.Interpolation.cubic,
+            );
+          }
+          imageBytes = Uint8List.fromList(img.encodeJpg(oriented, quality: 96));
+        } else {
+          imageBytes = rawBytes;
+        }
       } catch (_) {}
     }
 
@@ -265,18 +280,19 @@ class AgronomyPdfReportService {
             // ── Image if present ──
             if (imageBytes != null) ...[
               pw.Container(
-                height: 180,
+                height: 220,
                 width: double.infinity,
                 decoration: pw.BoxDecoration(
+                  color: PdfColor.fromHex('#F6FBF7'),
                   borderRadius: const pw.BorderRadius.all(pw.Radius.circular(8)),
-                  border: pw.Border.all(color: PdfColor.fromHex('#D0D7DE'), width: 1),
+                  border: pw.Border.all(color: PdfColor.fromHex('#C8E6C9'), width: 1),
                 ),
                 child: pw.ClipRRect(
                   horizontalRadius: 8,
                   verticalRadius: 8,
                   child: pw.Image(
-                    pw.MemoryImage(imageBytes),
-                    fit: pw.BoxFit.cover,
+                    pw.MemoryImage(imageBytes, dpi: 300),
+                    fit: pw.BoxFit.contain,
                   ),
                 ),
               ),
