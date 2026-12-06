@@ -228,7 +228,7 @@ class ScanRepository {
           'weed_count': result.weedCount,
           'average_confidence': result.averageConfidence,
           'severity': result.severity.dbValue,
-          'priority_zone': result.priorityZone,
+          'priority_zone': effectiveZone,
           'infestation_score': result.infestationScore,
           'is_mock_detection': result.isMockDetection,
           'created_at': now.toIso8601String(),

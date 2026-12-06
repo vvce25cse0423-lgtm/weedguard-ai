@@ -267,12 +267,17 @@ class FieldDetailScreen extends ConsumerWidget {
                       return const _NoScansCard();
                     }
                     return Column(
-                      children: scans
-                          .map((s) => Padding(
-                                padding: const EdgeInsets.only(bottom: 10),
-                                child: ScanHistoryCard(scan: s),
-                              ))
-                          .toList(),
+                      children: scans.asMap().entries.map((entry) {
+                        final chronoIdx = scans.length - 1 - entry.key;
+                        final zoneLabel = 'Zone ${String.fromCharCode(65 + (chronoIdx % 26))}';
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: ScanHistoryCard(
+                            scan: entry.value,
+                            zoneOverride: zoneLabel,
+                          ),
+                        );
+                      }).toList(),
                     );
                   },
                 ),
@@ -422,9 +427,9 @@ class _FieldInfoCard extends StatelessWidget {
                     spacing: 6,
                     runSpacing: 6,
                     children: scans.asMap().entries.map((e) {
-                      final i = e.key;
+                      final chronoIdx = scans.length - 1 - e.key;
                       final s = e.value;
-                      final zoneLabel = s.priorityZone ?? 'Zone ${String.fromCharCode(65 + (i % 26))}';
+                      final zoneLabel = 'Zone ${String.fromCharCode(65 + (chronoIdx % 26))}';
                       return Container(
                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                         decoration: BoxDecoration(
@@ -700,8 +705,9 @@ class _TotalPriorityZonesSheet extends StatelessWidget {
                       ),
                       itemCount: scans.length,
                       itemBuilder: (context, i) {
+                        final chronoIdx = scans.length - 1 - i;
                         final s = scans[i];
-                        final zoneLabel = s.priorityZone ?? 'Zone ${String.fromCharCode(65 + (i % 26))}';
+                        final zoneLabel = 'Zone ${String.fromCharCode(65 + (chronoIdx % 26))}';
                         final color = _severityColor(s.severity);
 
                         return GestureDetector(
@@ -822,7 +828,8 @@ class _TotalPriorityZonesSheet extends StatelessWidget {
                       final rank = e.key + 1;
                       final s = e.value;
                       final originalIndex = scans.indexOf(s);
-                      final zoneLabel = s.priorityZone ?? 'Zone ${String.fromCharCode(65 + (originalIndex >= 0 ? originalIndex : 0) % 26)}';
+                      final chronoIdx = originalIndex >= 0 ? (scans.length - 1 - originalIndex) : 0;
+                      final zoneLabel = 'Zone ${String.fromCharCode(65 + (chronoIdx % 26))}';
                       final color = _severityColor(s.severity);
                       final speciesText = s.weedNames.isNotEmpty ? s.weedNames.join(', ') : 'Mixed Weeds';
 

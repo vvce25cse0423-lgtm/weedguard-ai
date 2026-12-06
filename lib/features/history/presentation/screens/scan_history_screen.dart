@@ -248,7 +248,8 @@ class _EmptyHistoryView extends StatelessWidget {
 
 class ScanHistoryCard extends ConsumerWidget {
   final ScanModel scan;
-  const ScanHistoryCard({super.key, required this.scan});
+  final String? zoneOverride;
+  const ScanHistoryCard({super.key, required this.scan, this.zoneOverride});
 
   Future<void> _deleteScan(BuildContext context, WidgetRef ref) async {
     final l10n = AppLocalizations.of(context);
@@ -447,21 +448,12 @@ class ScanHistoryCard extends ConsumerWidget {
                     label: AppLocalizations.of(context).confidence,
                     color: const Color(0xFF3A86C8),
                   ),
-                  if (scan.cropName != null && scan.cropName!.isNotEmpty) ...[
-                    const Spacer(),
-                    _Stat(
-                      value: l10n.translateCrop(scan.cropName).split('(').first.trim(),
-                      label: l10n.get('crop_name'),
-                      color: const Color(0xFF2E7D32),
-                    ),
-                  ] else if (scan.priorityZone != null) ...[
-                    const Spacer(),
-                    _Stat(
-                      value: scan.priorityZone!,
-                      label: 'Priority',
-                      color: const Color(0xFFF4A261),
-                    ),
-                  ],
+                  const Spacer(),
+                  _Stat(
+                    value: zoneOverride ?? scan.priorityZone ?? 'Zone A',
+                    label: 'Priority',
+                    color: const Color(0xFFF4A261),
+                  ),
                 ],
               ),
             ),
