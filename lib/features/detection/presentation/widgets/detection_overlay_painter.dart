@@ -20,12 +20,12 @@ class DetectionOverlayPainter extends CustomPainter {
     return _cropKeywords.any((k) => lower.contains(k));
   }
 
-  // Compact, well-spaced non-overlapping regions when AI doesn't return per-instance boxes
+  // Compact, well-spaced non-overlapping vegetation-zone regions (avoids upper sky & top-right AI badge)
   static const _compactSlots = [
-    Rect.fromLTWH(0.06, 0.22, 0.34, 0.34), // Left-upper
-    Rect.fromLTWH(0.56, 0.26, 0.34, 0.32), // Right-mid (avoids top-right AI badge)
-    Rect.fromLTWH(0.10, 0.58, 0.34, 0.32), // Left-lower
-    Rect.fromLTWH(0.52, 0.60, 0.36, 0.30), // Right-lower
+    Rect.fromLTWH(0.05, 0.45, 0.40, 0.42), // Left crop canopy
+    Rect.fromLTWH(0.51, 0.49, 0.42, 0.39), // Right foliage/ground
+    Rect.fromLTWH(0.16, 0.56, 0.36, 0.34), // Center-left lower
+    Rect.fromLTWH(0.54, 0.58, 0.38, 0.32), // Center-right lower
   ];
 
   double _iou(Rect a, Rect b) {
@@ -161,8 +161,11 @@ class DetectionOverlayPainter extends CustomPainter {
 
       const badgeH = 20.0;
       final badgeW = math.min(size.width - 12, tp.width + 12);
-      double badgeTop = math.max(6.0, rect.top - badgeH - 3);
-      double badgeLeft = math.min(size.width - badgeW - 6, math.max(6.0, rect.left));
+      double badgeTop = math.max(6.0, rect.top - badgeH - 4);
+      final double preferredLeft = rect.left + badgeW <= size.width - 6
+          ? rect.left
+          : size.width - badgeW - 6;
+      final double badgeLeft = preferredLeft.clamp(6.0, math.max(6.0, size.width - badgeW - 6));
       Rect badgeRect = Rect.fromLTWH(badgeLeft, badgeTop, badgeW, badgeH);
 
       // If colliding with an already-placed label or the AI Analysis badge, place inside top of box

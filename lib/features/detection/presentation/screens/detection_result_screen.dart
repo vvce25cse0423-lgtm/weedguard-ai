@@ -1,6 +1,7 @@
 import '../../data/agronomy_pdf_report_service.dart';
 import '../../data/agronomy_voice_assistant_service.dart';
 import '../../../fields/data/fields_repository.dart';
+import '../../../fields/presentation/widgets/field_card.dart';
 import 'dart:io';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
@@ -572,12 +573,21 @@ class _ScannedImageSection extends StatelessWidget {
               borderRadius: BorderRadius.circular(20),
               boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.15), blurRadius: 4)],
             ),
-            child: const Row(
+            child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.eco, color: Color(0xFF1B5E20), size: 13),
-                SizedBox(width: 4),
-                Text('AI Analysis', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF1B5E20))),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(4),
+                  child: Image.asset(
+                    'assets/images/app_icon.png',
+                    width: 15,
+                    height: 15,
+                    fit: BoxFit.cover,
+                    filterQuality: FilterQuality.high,
+                  ),
+                ),
+                const SizedBox(width: 5),
+                const Text('AI Analysis', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF1B5E20))),
               ],
             ),
           ),
@@ -896,14 +906,29 @@ class _PlantRow extends StatelessWidget {
             width: 44,
             height: 44,
             decoration: BoxDecoration(
-              color: accentColor.withOpacity(0.12),
-              borderRadius: BorderRadius.circular(10),
+              color: isCrop ? const Color(0xFFEAF7EC) : accentColor.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(11),
+              border: Border.all(
+                color: isCrop ? const Color(0xFFC8E6C9) : accentColor.withValues(alpha: 0.28),
+                width: 1,
+              ),
             ),
-            child: Icon(
-              isCrop ? Icons.spa_rounded : Icons.grass_rounded,
-              color: accentColor,
-              size: 22,
-            ),
+            child: isCrop
+                ? ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: Image.asset(
+                      FieldCard.cropIconAsset(label),
+                      width: 44,
+                      height: 44,
+                      fit: BoxFit.cover,
+                      filterQuality: FilterQuality.high,
+                    ),
+                  )
+                : Icon(
+                    Icons.grass_rounded,
+                    color: accentColor,
+                    size: 22,
+                  ),
           ),
           const SizedBox(width: 12),
           Expanded(
