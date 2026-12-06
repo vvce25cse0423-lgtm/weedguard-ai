@@ -7,24 +7,23 @@ class FieldCard extends StatelessWidget {
 
   const FieldCard({super.key, required this.field, required this.onTap});
 
-  static String _cropIconAsset(String crop) {
-    return switch (crop.trim().toLowerCase()) {
-      'onion' => 'assets/images/add_field_crop.png',
-      'tomato' => 'assets/images/crop_tomato.png',
-      'potato' => 'assets/images/crop_potato.png',
-      'chilli' => 'assets/images/crop_chilli.png',
-      'rice' || 'paddy' => 'assets/images/crop_rice.png',
-      'wheat' => 'assets/images/crop_wheat.png',
-      'sugarcane' => 'assets/images/crop_sugarcane.png',
-      'cotton' => 'assets/images/crop_cotton.png',
-      'maize' => 'assets/images/crop_maize.png',
-      'soybean' => 'assets/images/crop_soybean.png',
-      'pulses' => 'assets/images/crop_pulses.png',
-      'vegetables' => 'assets/images/crop_vegetables.png',
-      'groundnut' => 'assets/images/crop_groundnut.png',
-      'sunflower' => 'assets/images/crop_sunflower.png',
-      _ => 'assets/images/crop_other.png',
-    };
+  static String cropIconAsset(String crop) {
+    final c = crop.trim().toLowerCase();
+    if (c.contains('onion')) return 'assets/images/add_field_crop.png';
+    if (c.contains('tomato')) return 'assets/images/crop_tomato.png';
+    if (c.contains('potato')) return 'assets/images/crop_potato.png';
+    if (c.contains('chilli') || c.contains('chili')) return 'assets/images/crop_chilli.png';
+    if (c.contains('rice') || c.contains('paddy')) return 'assets/images/crop_rice.png';
+    if (c.contains('wheat')) return 'assets/images/crop_wheat.png';
+    if (c.contains('sugarcane')) return 'assets/images/crop_sugarcane.png';
+    if (c.contains('cotton')) return 'assets/images/crop_cotton.png';
+    if (c.contains('maize') || c.contains('corn')) return 'assets/images/crop_maize.png';
+    if (c.contains('soybean')) return 'assets/images/crop_soybean.png';
+    if (c.contains('pulse')) return 'assets/images/crop_pulses.png';
+    if (c.contains('vegetable')) return 'assets/images/crop_vegetables.png';
+    if (c.contains('groundnut') || c.contains('peanut')) return 'assets/images/crop_groundnut.png';
+    if (c.contains('sunflower')) return 'assets/images/crop_sunflower.png';
+    return 'assets/images/crop_other.png';
   }
 
   @override
@@ -61,7 +60,7 @@ class FieldCard extends StatelessWidget {
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(13),
                   child: Image.asset(
-                    _cropIconAsset(field.cropType),
+                    cropIconAsset(field.cropType),
                     width: 48,
                     height: 48,
                     fit: BoxFit.cover,

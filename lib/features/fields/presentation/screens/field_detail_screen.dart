@@ -7,6 +7,7 @@ import '../../../../core/utils/date_formatter.dart';
 import '../../../../shared/models/field_model.dart';
 import '../../../../shared/models/scan_model.dart';
 import '../../data/fields_repository.dart';
+import '../widgets/field_card.dart';
 import '../../../history/presentation/screens/scan_history_screen.dart';
 import '../../../dashboard/presentation/screens/dashboard_screen.dart';
 import '../../../../shared/widgets/scan_thumbnail_image.dart';
@@ -339,6 +340,7 @@ class _FieldInfoCard extends StatelessWidget {
         children: [
           _InfoRow(
             icon: Icons.grass_rounded,
+            iconAsset: FieldCard.cropIconAsset(field.cropType),
             label: AppLocalizations.of(context).get('crop_name'),
             value: AppLocalizations.of(context).translateCrop(field.cropType),
           ),
@@ -375,6 +377,7 @@ class _FieldInfoCard extends StatelessWidget {
           // Location with Reallocation of Scanned Images
           _InfoRow(
             icon: Icons.location_on_rounded,
+            iconAsset: 'assets/images/add_field_loc_input.png',
             label: 'Location & Reallocation',
             value: field.locationLabel ?? 'Farmland Plot 1 (Active)',
             trailing: InkWell(
@@ -464,12 +467,14 @@ class _FieldInfoCard extends StatelessWidget {
 
 class _InfoRow extends StatelessWidget {
   final IconData icon;
+  final String? iconAsset;
   final String label;
   final String value;
   final Widget? trailing;
 
   const _InfoRow({
     required this.icon,
+    this.iconAsset,
     required this.label,
     required this.value,
     this.trailing,
@@ -487,7 +492,17 @@ class _InfoRow extends StatelessWidget {
             color: const Color(0xFFE8F5E9),
             borderRadius: BorderRadius.circular(10),
           ),
-          child: Icon(icon, size: 18, color: const Color(0xFF2D6A4F)),
+          child: iconAsset != null
+              ? ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: Image.asset(
+                    iconAsset!,
+                    width: 34,
+                    height: 34,
+                    fit: BoxFit.cover,
+                  ),
+                )
+              : Icon(icon, size: 18, color: const Color(0xFF2D6A4F)),
         ),
         const SizedBox(width: 12),
         Expanded(
