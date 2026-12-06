@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_tts/flutter_tts.dart';
+import 'package:weedguard/features/chat/data/natural_tts_helper.dart';
 import 'package:weedguard/shared/models/detection_result_model.dart';
 import 'package:weedguard/core/l10n/app_localizations.dart';
 
 enum TtsVoiceState { stopped, playing, paused }
 
 class AgronomyVoiceAssistantService {
-  static final FlutterTts _flutterTts = FlutterTts();
+  static final NaturalTtsHelper _naturalTts = NaturalTtsHelper();
   static bool _initialized = false;
   static ValueNotifier<TtsVoiceState> voiceStateNotifier =
       ValueNotifier<TtsVoiceState>(TtsVoiceState.stopped);
@@ -14,33 +14,18 @@ class AgronomyVoiceAssistantService {
   static Future<void> _initTts() async {
     if (_initialized) return;
     try {
-      await _flutterTts.setSpeechRate(0.48);
-      await _flutterTts.setVolume(1.0);
-      await _flutterTts.setPitch(1.0);
-
-      _flutterTts.setStartHandler(() {
-        voiceStateNotifier.value = TtsVoiceState.playing;
-      });
-
-      _flutterTts.setCompletionHandler(() {
-        voiceStateNotifier.value = TtsVoiceState.stopped;
-      });
-
-      _flutterTts.setCancelHandler(() {
-        voiceStateNotifier.value = TtsVoiceState.stopped;
-      });
-
-      _flutterTts.setErrorHandler((_) {
-        voiceStateNotifier.value = TtsVoiceState.stopped;
-      });
-
+      await _naturalTts.init(
+        onComplete: () => voiceStateNotifier.value = TtsVoiceState.stopped,
+        onError: (_) => voiceStateNotifier.value = TtsVoiceState.stopped,
+        onCancel: () => voiceStateNotifier.value = TtsVoiceState.stopped,
+      );
       _initialized = true;
     } catch (_) {}
   }
 
   static Future<void> stop() async {
     try {
-      await _flutterTts.stop();
+      await _naturalTts.stop();
       voiceStateNotifier.value = TtsVoiceState.stopped;
     } catch (_) {}
   }
@@ -60,15 +45,6 @@ class AgronomyVoiceAssistantService {
     }
 
     try {
-      String speechLanguage = 'en-IN';
-      if (languageCode == 'kn') {
-        speechLanguage = 'kn-IN';
-      } else if (languageCode == 'hi') {
-        speechLanguage = 'hi-IN';
-      }
-
-      await _flutterTts.setLanguage(speechLanguage);
-
       final speechText = _buildSpeechScript(
         result: result,
         languageCode: languageCode,
@@ -77,7 +53,25 @@ class AgronomyVoiceAssistantService {
       );
 
       voiceStateNotifier.value = TtsVoiceState.playing;
-      await _flutterTts.speak(speechText);
+      await _naturalTts.startStreamingQueue();
+
+      final sentences = speechText
+          .split(RegExp(r'(?<=[.!?।])\s+'))
+          .map((s) => s.trim())
+          .where((s) => s.isNotEmpty)
+          .toList();
+
+      if (sentences.isEmpty) {
+        await _naturalTts.speak(speechText, fallbackLanguageCode: languageCode);
+      } else {
+        for (final sentence in sentences) {
+          await _naturalTts.enqueueSentence(
+            sentence,
+            fallbackLanguageCode: languageCode,
+          );
+        }
+        _naturalTts.markStreamComplete();
+      }
     } catch (_) {
       voiceStateNotifier.value = TtsVoiceState.stopped;
     }
