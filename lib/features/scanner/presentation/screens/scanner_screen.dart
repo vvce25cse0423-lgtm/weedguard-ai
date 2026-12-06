@@ -322,11 +322,15 @@ class _SelectStep extends StatelessWidget {
                         ),
                       ),
                       Expanded(
-                        flex: 4,
-                        child: Image.asset(
-                          'assets/images/scanner_phone_illus.png',
-                          fit: BoxFit.contain,
+                        flex: 5,
+                        child: Align(
                           alignment: Alignment.bottomRight,
+                          child: Image.asset(
+                            'assets/images/scanner_phone_illus.png',
+                            height: 155,
+                            fit: BoxFit.contain,
+                            alignment: Alignment.bottomRight,
+                          ),
                         ),
                       ),
                     ],
@@ -372,7 +376,7 @@ class _SelectStep extends StatelessWidget {
                                   Text(
                                     l10n.takePhoto,
                                     style: const TextStyle(
-                                      fontSize: 17,
+                                      fontSize: 15.5,
                                       fontWeight: FontWeight.w800,
                                       color: Color(0xFF1B4332),
                                     ),
@@ -381,17 +385,18 @@ class _SelectStep extends StatelessWidget {
                                   Text(
                                     cameraSub,
                                     style: const TextStyle(
-                                      fontSize: 12.5,
+                                      fontSize: 12,
                                       color: Color(0xFF456654),
                                     ),
                                   ),
                                 ],
                               ),
                             ),
+                            const SizedBox(width: 8),
                             Image.asset(
                               'assets/images/scanner_camera_illus.png',
-                              width: 78,
-                              height: 60,
+                              width: 84,
+                              height: 68,
                               fit: BoxFit.contain,
                             ),
                             const SizedBox(width: 4),
@@ -442,7 +447,7 @@ class _SelectStep extends StatelessWidget {
                                   Text(
                                     l10n.chooseGallery,
                                     style: const TextStyle(
-                                      fontSize: 17,
+                                      fontSize: 15.5,
                                       fontWeight: FontWeight.w800,
                                       color: Color(0xFF1B4332),
                                     ),
@@ -451,17 +456,18 @@ class _SelectStep extends StatelessWidget {
                                   Text(
                                     gallerySub,
                                     style: const TextStyle(
-                                      fontSize: 12.5,
+                                      fontSize: 12,
                                       color: Color(0xFF456654),
                                     ),
                                   ),
                                 ],
                               ),
                             ),
+                            const SizedBox(width: 8),
                             Image.asset(
                               'assets/images/scanner_gallery_illus.png',
-                              width: 78,
-                              height: 60,
+                              width: 84,
+                              height: 68,
                               fit: BoxFit.contain,
                             ),
                             const SizedBox(width: 4),
