@@ -1,5 +1,7 @@
 import 'dart:io';
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
+import 'package:image/image.dart' as img;
 import 'package:path_provider/path_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -9,6 +11,25 @@ import '../../../shared/models/scan_model.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../fields/data/fields_repository.dart';
 import '../../../shared/widgets/scan_thumbnail_image.dart';
+
+Uint8List _compressScanForUpload(Uint8List rawBytes) {
+  try {
+    final decoded = img.decodeImage(rawBytes);
+    if (decoded == null) return rawBytes;
+    final maxDim = decoded.width > decoded.height ? decoded.width : decoded.height;
+    final resized = maxDim > 1280
+        ? img.copyResize(
+            decoded,
+            width: decoded.width >= decoded.height ? 1280 : null,
+            height: decoded.height > decoded.width ? 1280 : null,
+            interpolation: img.Interpolation.linear,
+          )
+        : decoded;
+    return Uint8List.fromList(img.encodeJpg(resized, quality: 82));
+  } catch (_) {
+    return rawBytes;
+  }
+}
 
 class ScanRepository {
   final SupabaseClient _client;
@@ -32,9 +53,16 @@ class ScanRepository {
     try {
       final user = _client.auth.currentUser;
       if (user == null || !imageFile.existsSync()) return null;
-      final ext = imageFile.path.contains('.')
-          ? imageFile.path.split('.').last.toLowerCase()
-          : 'jpg';
+      final rawBytes = await imageFile.readAsBytes();
+      final uploadBytes = rawBytes.lengthInBytes > 220 * 1024
+          ? await compute(_compressScanForUpload, rawBytes)
+          : rawBytes;
+      final isCompressedJpg = !identical(uploadBytes, rawBytes);
+      final ext = isCompressedJpg
+          ? 'jpg'
+          : (imageFile.path.contains('.')
+              ? imageFile.path.split('.').last.toLowerCase()
+              : 'jpg');
       final contentType = switch (ext) {
         'png' => 'image/png',
         'webp' => 'image/webp',
@@ -45,9 +73,9 @@ class ScanRepository {
           ? '$scanId.$ext'
           : '${const Uuid().v4()}.$ext';
       final path = '${user.id}/$safeField/$fileName';
-      await _client.storage.from(AppConstants.scanImagesBucket).upload(
+      await _client.storage.from(AppConstants.scanImagesBucket).uploadBinary(
             path,
-            imageFile,
+            uploadBytes,
             fileOptions: FileOptions(upsert: true, contentType: contentType),
           );
       return _client.storage.from(AppConstants.scanImagesBucket).getPublicUrl(path);

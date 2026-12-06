@@ -916,7 +916,7 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
   Future<void> _switchSpokenLanguage(String langCode) async {
     if (_activeLanguageCode == langCode || _isDisposed) return;
     HapticFeedback.selectionClick();
-    _sessionEpoch++;
+    final switchEpoch = ++_sessionEpoch;
     _querySubmitted = false;
     _silenceTimer?.cancel();
     _restartTimer?.cancel();
@@ -925,14 +925,19 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
       await _speech.cancel();
     } catch (_) {}
     await _ttsHelper.stop(suppressCancelCallback: true);
+    _isStartingListening = false;
 
-    if (!mounted || _isDisposed) return;
+    // Wait briefly so Android SpeechRecognizer finishes releasing audio focus
+    // before starting the new locale session (prevents double mic beep).
+    await Future.delayed(const Duration(milliseconds: 300));
+    if (!mounted || _isDisposed || _sessionEpoch != switchEpoch) return;
+
     setState(() {
       _activeLanguageCode = langCode;
       _recognizedText = '';
       _errorText = null;
     });
-    await _startListening();
+    await _startListening(allowRetry: false);
   }
 
   Future<void> _handleCancelOrBack() async {

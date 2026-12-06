@@ -271,7 +271,17 @@ class AppUsageManualDialog extends StatelessWidget {
           accentColor: Color(0xFFC62828),
           bgColor: Color(0xFFFFEBEE),
           borderColor: Color(0xFFFFCDD2),
-          description: 'ಔಷಧ ಸಿಂಪಡಿಸಿದ ೭ ಮತ್ತು ೧೪ ದಿನಗಳ ನಂತರ ಮತ್ತೆ ಫೋಟೋ ತೆಗೆದು ಪರಿಶೀಲಿಸಿ. ಕಳೆಗಳು ಸತ್ತಿವೆಯೇ ಅಥವಾ ಆ ಔಷಧಕ್ಕೆ ತಡೆದುಕೊಳ್ಳುವ ಶಕ್ತಿ ಬೆಳೆಸಿಕೊಂಡಿವೆಯೇ ಎಂದು AI ಎಚ್ಚರಿಸುತ್ತದೆ.',
+          description: 'ಔಷಧ ಸಿಂಪಡಿಸಿದ ೭ ಮತ್ತು ೧೪ ದಿನಗಳ ನಂತರ ಮತ್ತೆ ಫೋಟೋ ತೆಗೆದು ಪರಿಶೀಲಿಸಿ. ಕಳೆಗಳು ಇಲ್ಲದಿದ್ದರೆ ಯಾವುದೇ ಕಳೆನಾಶಕ ಸೂಚಿಸದೆ ಬೆಳೆ ಆರೋಗ್ಯಕರವಾಗಿದೆ ಎಂದು ತೋರಿಸುತ್ತದೆ.',
+        ),
+        _ManualStep(
+          stepLabel: 'ಹಂತ ೯',
+          title: 'ವೀಡ್‌ಗಾರ್ಡ್ AI ಚಾಟ್ ಮತ್ತು ಧ್ವನಿ ಸಹಾಯಕ (Voice AI)',
+          icon: Icons.graphic_eq_rounded,
+          accentColor: Color(0xFF1B4332),
+          bgColor: Color(0xFFE8F5E9),
+          borderColor: Color(0xFFA5D6A7),
+          description: 'ಡ್ಯಾಶ್‌ಬೋರ್ಡ್‌ನಿಂದ "Ask WeedGuard AI" ಅಥವಾ Voice AI ತೆರೆಯಿರಿ. ಕನ್ನಡ, ಹಿಂದಿ ಅಥವಾ ಇಂಗ್ಲಿಷ್‌ನಲ್ಲಿ ಕೇಳಿ—AI ನಿಮ್ಮ ಹೊಲ, ಇತ್ತೀಚಿನ ಸ್ಕ್ಯಾನ್ ಮತ್ತು ಸ್ಥಳೀಯ ಹವಾಮಾನವನ್ನು ನೆನಪಿಟ್ಟುಕೊಂಡು ಉತ್ತರಿಸುತ್ತದೆ. "ಬೈ" ಅಥವಾ "ಸಾಕು" ಎಂದರೆ ಧ್ವನಿ ಚಾಟ್ ತಾನಾಗಿಯೇ ಮುಚ್ಚುತ್ತದೆ.',
+          tip: 'ಸಲಹೆ: "Open scanner", "Open history" ಅಥವಾ "What is the weather?" ಎಂದು ಧ್ವನಿಯಲ್ಲೇ ಕೇಳಬಹುದು.',
         ),
       ];
     } else if (lang == 'hi') {
@@ -350,7 +360,17 @@ class AppUsageManualDialog extends StatelessWidget {
           accentColor: Color(0xFFC62828),
           bgColor: Color(0xFFFFEBEE),
           borderColor: Color(0xFFFFCDD2),
-          description: 'छिड़काव के 7 व 14 दिन बाद दोबारा स्कैन करें। AI जांचेगा कि खरपतवार खत्म हुए या उनमें इस दवा के प्रति प्रतिरोधक क्षमता आ गई है।',
+          description: 'छिड़काव के 7 व 14 दिन बाद दोबारा स्कैन करें। यदि खेत में कोई खरपतवार नहीं है, तो ऐप बिना किसी रसायन की सलाह दिए फसल को स्वस्थ बताता है।',
+        ),
+        _ManualStep(
+          stepLabel: 'चरण 9',
+          title: 'वीडगार्ड AI चैट और वॉइस असिस्टेंट (Voice AI)',
+          icon: Icons.graphic_eq_rounded,
+          accentColor: Color(0xFF1B4332),
+          bgColor: Color(0xFFE8F5E9),
+          borderColor: Color(0xFFA5D6A7),
+          description: 'डैशबोर्ड से "Ask WeedGuard AI" या Voice AI खोलें। हिंदी, कन्नड़ या अंग्रेज़ी में बोलकर पूछें—AI आपकी पिछली बातचीत, खेत, स्कैन और स्थानीय मौसम को याद रखकर जवाब देता है। "बाय" या "अलविदा" बोलने पर वॉइस चैट अपने आप बंद हो जाता है।',
+          tip: 'सुझाव: आप "Open scanner", "Open history" या "What is the weather?" बोलकर भी इस्तेमाल कर सकते हैं।',
         ),
       ];
     }
@@ -431,7 +451,17 @@ class AppUsageManualDialog extends StatelessWidget {
         accentColor: Color(0xFFC62828),
         bgColor: Color(0xFFFFEBEE),
         borderColor: Color(0xFFFFCDD2),
-        description: 'Rescan your field 7 and 14 days after treatment. The app verifies weed kill rate and issues immediate resistance warnings if weeds survive.',
+        description: 'Rescan your field 7 and 14 days after treatment. The app verifies weed kill rate, skips herbicide cards when 0 weeds are found, and persists all scan photos in cloud storage across reinstalls.',
+      ),
+      _ManualStep(
+        stepLabel: 'Step 9',
+        title: 'Ask WeedGuard AI & Hands-Free Voice Assistant',
+        icon: Icons.graphic_eq_rounded,
+        accentColor: Color(0xFF1B4332),
+        bgColor: Color(0xFFE8F5E9),
+        borderColor: Color(0xFFA5D6A7),
+        description: 'Chat by text or tap Voice Chat for hands-free advice in English, Kannada, or Hindi. The AI remembers earlier turns, uses your saved fields, scans, and live local weather, supports offline agronomy fallback, and exits automatically when you say "bye" or "stop".',
+        tip: 'Tip: Say "Open scanner", "Open history", or "What is the weather?" directly in Voice Chat.',
       ),
     ];
   }

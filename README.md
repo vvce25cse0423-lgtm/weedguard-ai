@@ -80,8 +80,8 @@ Instead of applying uniform, wasteful chemical blanket sprays across whole field
 
 ### 📜 4. Comprehensive Scan History & Detail Sheet
 - **Full Historical Timeline:** Lists past scans with thumbnail previews, crop names, severity chips, and timestamps.
-- **Rich Scan Inspector:** Clicking any scan reveals the full photo, Crop Name, Weed Species, certified Herbicide recommendation, and Infestation Level.
-- **Resilient Offline & Cloud Caching:** Scans persist both locally and in Supabase storage so image previews are always visible.
+- **Rich Scan Inspector:** Clicking any scan reveals the full photo, Crop Name, Weed Species, certified Herbicide recommendation, and Infestation Level. When **0 weeds** are detected, herbicide/spray cards are hidden and a healthy-field confirmation is shown.
+- **Fast Persistent Cloud Storage:** Scan images are compressed (max `1280px` JPEG) before upload to Supabase Storage (`scan-images` private bucket) and loaded with authenticated/signed URLs and `CachedNetworkImage` thumbnail caching so photos remain fast and visible across app reinstalls.
 
 ### 🌐 5. Multi-Lingual Accessibility (Kannada, Hindi, English)
 - **Deep Localization:** Complete translation support for:
@@ -111,12 +111,12 @@ Instead of applying uniform, wasteful chemical blanket sprays across whole field
 ### 📄 10. Agronomy PDF Report Generation
 - Generates downloadable and shareable PDF diagnostic reports containing image evidence, detected species, dosage recommendations, and safety precautions.
 
-### 🤖 11. Ask WeedGuard AI Chatbot & Interactive Voice Chat
+### 🤖 11. Ask WeedGuard AI Chatbot & Hands-Free Voice Assistant
 - **Multi-Model Cloud AI Cascade:** Queries a prioritized cloud AI model pipeline and delivers answers strictly upon receiving verified `HTTP 200 OK` responses, automatically falling back across models on capacity or network errors.
-- **Concise, Safety-First Guidance:** Enforces structured, farmer-friendly responses (50–80 words) with direct answers, key bullet points, and crop-specific herbicide safety rules.
-- **Interactive Voice Chat Mode:** Dedicated full-screen voice assistant with dual-sided animated waveforms that pulse in real time with both user speech (STT) and AI voice readout (TTS) for hands-free back-and-forth conversations.
-- **Automatic Spoken Language Detection:** Automatically detects **English**, **Kannada (ಕನ್ನಡ)**, and **Hindi (हिंदी)** from the user's voice without manual switching, responding and speaking back in the same language.
-- **Voice Recognition Sheet & Quick Actions:** Custom-themed voice input sheet with `#84E865` pitch-reactive waveform (resting when silent), quick-action cards (*Identify Weed*, *Removal Method*, *Safe Herbicides*, *Farming Tips*), chat history, saved results, and instant message translation.
+- **Persistent Conversation Memory & Dynamic Suggestions:** Remembers previous turns across both Text Chat and Voice AI Chat (including across app restarts), and dynamically updates quick-suggestion chips based on the active crop, weed, or topic in English, Kannada, and Hindi.
+- **Hands-Free Voice AI Screen:** Features a scenic agricultural UI, live transcript card, conversation history drawer, replay button, `Auto-Mic On/Off` toggle, and TTS speed selector (`0.85x` / `1.0x` / `1.15x`) with natural agronomy unit pronunciation.
+- **Live Farm, Scan & Weather Context:** Injects the user's saved fields, latest scan results, and live OpenWeatherMap local weather + spray-window suitability so farmers can ask *"What is the weather?"* or *"Can I spray today?"* directly by voice.
+- **Voice Navigation, Offline Fallback & Auto-Exit:** Supports hands-free voice commands (*"Open scanner"*, *"Open history"*, *"Open fields"*, *"Switch to Kannada/Hindi"*), falls back to `OfflineAgronomyKb` when offline, and speaks a polite farewell and exits automatically on goodbye cues (*"bye"*, *"ಸಾಕು"*, *"अलविदा"*).
 
 ---
 

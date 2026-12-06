@@ -2254,6 +2254,191 @@ class _AskWeedGuardChatScreenState extends ConsumerState<AskWeedGuardChatScreen>
     );
   }
 
+  List<Map<String, dynamic>> _buildDynamicSuggestions() {
+    final lang = _activeLanguageCode ?? ref.read(localeProvider).languageCode;
+    final recentText = _messages
+        .where((m) => !m.isError)
+        .toList()
+        .reversed
+        .take(4)
+        .map((m) => m.text.toLowerCase())
+        .join(' ');
+
+    final dynamicList = <Map<String, dynamic>>[];
+
+    String? detectedCrop;
+    const cropChecks = {
+      'paddy': 'Paddy',
+      'rice': 'Rice',
+      'ಭತ್ತ': 'Paddy',
+      'धान': 'Paddy',
+      'wheat': 'Wheat',
+      'ಗೋಧಿ': 'Wheat',
+      'गेहूँ': 'Wheat',
+      'maize': 'Maize',
+      'corn': 'Maize',
+      'ಜೋಳ': 'Maize',
+      'मक्का': 'Maize',
+      'onion': 'Onion',
+      'ಈರುಳ್ಳಿ': 'Onion',
+      'प्याज': 'Onion',
+      'tomato': 'Tomato',
+      'ಟೊಮ್ಯಾಟೊ': 'Tomato',
+      'टमाटर': 'Tomato',
+      'cotton': 'Cotton',
+      'ಹತ್ತಿ': 'Cotton',
+      'कपास': 'Cotton',
+      'sugarcane': 'Sugarcane',
+      'ಕಬ್ಬು': 'Sugarcane',
+      'गन्ना': 'Sugarcane',
+    };
+    for (final entry in cropChecks.entries) {
+      if (recentText.contains(entry.key)) {
+        detectedCrop = entry.value;
+        break;
+      }
+    }
+
+    String? detectedWeed;
+    const weedChecks = {
+      'parthenium': 'Parthenium',
+      'congress grass': 'Parthenium',
+      'cyperus': 'Purple Nutsedge',
+      'nutsedge': 'Purple Nutsedge',
+      'motha': 'Purple Nutsedge',
+      'barnyard': 'Barnyard Grass',
+      'echinochloa': 'Barnyard Grass',
+      'amaranthus': 'Wild Amaranth',
+      'pigweed': 'Wild Amaranth',
+      'bermuda': 'Bermuda Grass',
+      'cynodon': 'Bermuda Grass',
+    };
+    for (final entry in weedChecks.entries) {
+      if (recentText.contains(entry.key)) {
+        detectedWeed = entry.value;
+        break;
+      }
+    }
+
+    if (lang == 'kn') {
+      if (detectedCrop != null) {
+        dynamicList.add({
+          'text': '$detectedCrop ಬೆಳೆಗೆ ಸುರಕ್ಷಿತ ಕಳೆನಾಶಕ ಯಾವುದು?',
+          'icon': Icons.science_rounded,
+        });
+        dynamicList.add({
+          'text': '$detectedCrop ಬೆಳೆಯಲ್ಲಿ ಸಾವಯವ ಕಳೆ ನಿಯಂತ್ರಣ ಹೇಗೆ?',
+          'icon': Icons.eco_rounded,
+        });
+      }
+      if (detectedWeed != null) {
+        dynamicList.add({
+          'text': '$detectedWeed ಕಳೆಗೆ ಎಕರೆಗೆ ಎಷ್ಟು ಪ್ರಮಾಣ ಬೇಕು?',
+          'icon': Icons.calculate_outlined,
+        });
+      }
+      if (recentText.contains('spray') || recentText.contains('herbicide') || recentText.contains('ಸಿಂಪಡ')) {
+        dynamicList.add({
+          'text': 'ಔಷಧ ಸಿಂಪಡಿಸುವಾಗ ಯಾವ ಮುನ್ನೆಚ್ಚರಿಕೆ ತೆಗೆದುಕೊಳ್ಳಬೇಕು?',
+          'icon': Icons.health_and_safety_outlined,
+        });
+        dynamicList.add({
+          'text': 'ಸಿಂಪಡಿಸಲು ದಿನದ ಅತ್ಯುತ್ತಮ ಸಮಯ ಯಾವುದು?',
+          'icon': Icons.schedule_rounded,
+        });
+      }
+      dynamicList.addAll([
+        {'text': 'ರಾಸಾಯನಿಕ ಮುಕ್ತ ಜೈವಿಕ ಕಳೆ ನಿಯಂತ್ರಣ ವಿಧಾನಗಳು?', 'icon': Icons.eco_rounded},
+        {'text': 'ಸಿಂಪಡಿಸುವ ಮೊದಲು ಹವಾಮಾನ ಹೇಗಿರಬೇಕು?', 'icon': Icons.wb_sunny_outlined},
+      ]);
+    } else if (lang == 'hi') {
+      if (detectedCrop != null) {
+        dynamicList.add({
+          'text': '$detectedCrop फसल के लिए सुरक्षित खरपतवारनाशी क्या है?',
+          'icon': Icons.science_rounded,
+        });
+        dynamicList.add({
+          'text': '$detectedCrop में जैविक खरपतवार नियंत्रण कैसे करें?',
+          'icon': Icons.eco_rounded,
+        });
+      }
+      if (detectedWeed != null) {
+        dynamicList.add({
+          'text': '$detectedWeed के लिए प्रति एकड़ कितनी खुराक डालें?',
+          'icon': Icons.calculate_outlined,
+        });
+      }
+      if (recentText.contains('spray') || recentText.contains('herbicide') || recentText.contains('छिड़क')) {
+        dynamicList.add({
+          'text': 'छिड़काव करते समय क्या सावधानियां रखें?',
+          'icon': Icons.health_and_safety_outlined,
+        });
+        dynamicList.add({
+          'text': 'छिड़काव के लिए दिन का सबसे अच्छा समय क्या है?',
+          'icon': Icons.schedule_rounded,
+        });
+      }
+      dynamicList.addAll([
+        {'text': 'बिना रसायन के जैविक खरपतवार उपाय?', 'icon': Icons.eco_rounded},
+        {'text': 'छिड़काव से पहले मौसम कैसा होना चाहिए?', 'icon': Icons.wb_sunny_outlined},
+      ]);
+    } else {
+      if (detectedCrop != null) {
+        dynamicList.add({
+          'text': 'Safe herbicide for $detectedCrop?',
+          'icon': Icons.science_rounded,
+        });
+        dynamicList.add({
+          'text': 'Organic weeding plan for $detectedCrop',
+          'icon': Icons.eco_rounded,
+        });
+      }
+      if (detectedWeed != null) {
+        dynamicList.add({
+          'text': 'Exact dosage per acre for $detectedWeed?',
+          'icon': Icons.calculate_outlined,
+        });
+        dynamicList.add({
+          'text': 'Best growth stage to remove $detectedWeed?',
+          'icon': Icons.schedule_rounded,
+        });
+      }
+      if (recentText.contains('herbicide') ||
+          recentText.contains('spray') ||
+          recentText.contains('chemical') ||
+          recentText.contains('dose')) {
+        dynamicList.add({
+          'text': 'Safety & PPE precautions while spraying?',
+          'icon': Icons.health_and_safety_outlined,
+        });
+        dynamicList.add({
+          'text': 'Zero-chemical organic alternative?',
+          'icon': Icons.eco_rounded,
+        });
+      } else if (recentText.contains('organic') || recentText.contains('bio') || recentText.contains('mulch')) {
+        dynamicList.add({
+          'text': 'How to prepare neem or vinegar bio-spray?',
+          'icon': Icons.science_rounded,
+        });
+        dynamicList.add({
+          'text': 'Best mulching depth to block weeds?',
+          'icon': Icons.layers_outlined,
+        });
+      }
+      for (final fallback in _quickSuggestions) {
+        if (!dynamicList.any((d) => d['text'] == fallback['text'])) {
+          dynamicList.add(fallback);
+        }
+      }
+    }
+
+    final seen = <String>{};
+    return dynamicList
+        .where((item) => seen.add(item['text'] as String))
+        .take(6)
+        .toList();
+  }
+
   /// Interactive Chat View: Displayed when question is submitted or card clicked
   Widget _buildChatView(BuildContext context) {
     final theme = Theme.of(context);
@@ -2455,13 +2640,16 @@ class _AskWeedGuardChatScreenState extends ConsumerState<AskWeedGuardChatScreen>
           ),
         ),
       ),
-      child: ListView.separated(
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        scrollDirection: Axis.horizontal,
-        itemCount: _quickSuggestions.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 8),
-        itemBuilder: (context, index) {
-          final item = _quickSuggestions[index];
+      child: Builder(
+        builder: (context) {
+          final suggestions = _buildDynamicSuggestions();
+          return ListView.separated(
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            scrollDirection: Axis.horizontal,
+            itemCount: suggestions.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 8),
+            itemBuilder: (context, index) {
+              final item = suggestions[index];
           final suggestion = item['text'] as String;
           final iconData = item['icon'] as IconData;
 
@@ -2491,6 +2679,8 @@ class _AskWeedGuardChatScreenState extends ConsumerState<AskWeedGuardChatScreen>
             ),
             onPressed: () => _handleSubmitted(suggestion),
           );
+        },
+      );
         },
       ),
     );

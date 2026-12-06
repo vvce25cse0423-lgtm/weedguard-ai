@@ -103,19 +103,19 @@ class SettingsScreen extends ConsumerWidget {
                 style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
             const SizedBox(height: 12),
             _LangOption(
-              flag: '🇬🇧', label: 'English', sublabel: 'English',
+              code: 'en', label: 'English', sublabel: 'English',
               selected: currentLocale.languageCode == 'en',
               onTap: () { ref.read(localeProvider.notifier).setLocale(const Locale('en')); Navigator.pop(ctx); },
             ),
             const Divider(height: 1),
             _LangOption(
-              flag: '🇮🇳', label: 'ಕನ್ನಡ', sublabel: 'Kannada',
+              code: 'kn', label: 'ಕನ್ನಡ', sublabel: 'Kannada',
               selected: currentLocale.languageCode == 'kn',
               onTap: () { ref.read(localeProvider.notifier).setLocale(const Locale('kn')); Navigator.pop(ctx); },
             ),
             const Divider(height: 1),
             _LangOption(
-              flag: '🇮🇳', label: 'हिंदी', sublabel: 'Hindi',
+              code: 'hi', label: 'हिंदी', sublabel: 'Hindi',
               selected: currentLocale.languageCode == 'hi',
               onTap: () { ref.read(localeProvider.notifier).setLocale(const Locale('hi')); Navigator.pop(ctx); },
             ),
@@ -361,19 +361,36 @@ class SettingsScreen extends ConsumerWidget {
 
 // ── Language Option ───────────────────────────────────────────────────────────
 class _LangOption extends StatelessWidget {
-  final String flag, label, sublabel;
+  final String code, label, sublabel;
   final bool selected;
   final VoidCallback onTap;
-  const _LangOption({required this.flag, required this.label, required this.sublabel, required this.selected, required this.onTap});
+  const _LangOption({required this.code, required this.label, required this.sublabel, required this.selected, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
     return InkWell(
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 4),
+        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
         child: Row(children: [
-          Text(flag, style: const TextStyle(fontSize: 24)),
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: selected ? const Color(0xFF1B4332) : const Color(0xFFE8F5E9),
+              shape: BoxShape.circle,
+            ),
+            child: Center(
+              child: Text(
+                code.toUpperCase(),
+                style: TextStyle(
+                  color: selected ? Colors.white : const Color(0xFF1B4332),
+                  fontWeight: FontWeight.w800,
+                  fontSize: 13,
+                ),
+              ),
+            ),
+          ),
           const SizedBox(width: 14),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(label, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),

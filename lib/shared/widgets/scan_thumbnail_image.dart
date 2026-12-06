@@ -101,7 +101,10 @@ class _ScanThumbnailImageState extends State<ScanThumbnailImage> {
     try {
       final token = Supabase.instance.client.auth.currentSession?.accessToken;
       if (token != null && token.isNotEmpty) {
-        return {'Authorization': 'Bearer $token'};
+        return {
+          'Authorization': 'Bearer $token',
+          'apikey': AppConstants.supabaseAnonKey,
+        };
       }
     } catch (_) {}
     return null;
@@ -142,7 +145,11 @@ class _ScanThumbnailImageState extends State<ScanThumbnailImage> {
   }
 
   Future<void> _tryResolveImage() async {
-    final direct = _checkDirectFile(widget.imageUrl);
+    final raw = widget.imageUrl;
+    if (raw != null && (raw.startsWith('http://') || raw.startsWith('https://'))) {
+      return;
+    }
+    final direct = _checkDirectFile(raw);
     if (direct != null) {
       if (mounted && _resolvedFile?.path != direct.path) {
         setState(() => _resolvedFile = direct);
