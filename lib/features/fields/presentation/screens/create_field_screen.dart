@@ -194,34 +194,98 @@ class _CreateFieldScreenState extends State<CreateFieldScreen> {
           ? const Center(child: CircularProgressIndicator(color: Color(0xFF1B5E20)))
           : CustomScrollView(
               slivers: [
-                // ── Header with landscape template ──
+                // ── Header with scenic background & localized title ──
                 SliverToBoxAdapter(
-                  child: Stack(
-                    children: [
-                      Container(
-                        height: headerHeight,
+                  child: Builder(
+                    builder: (context) {
+                      final l10n = AppLocalizations.of(context);
+                      final lang = l10n.locale.languageCode;
+                      final title = _isEditing
+                          ? (lang == 'kn'
+                              ? 'ಹೊಲ ಸಂಪಾದಿಸಿ'
+                              : (lang == 'hi' ? 'खेत संपादित करें' : 'Edit Field'))
+                          : l10n.addField;
+                      final subtitle = lang == 'kn'
+                          ? 'ಉತ್ತಮವಾಗಿ ಬೆಳೆಯಿರಿ. ಬುದ್ಧಿವಂತಿಕೆಯಿಂದ ಕೊಯ್ಲು ಮಾಡಿ.'
+                          : (lang == 'hi'
+                              ? 'बेहतर उगाएं। समझदारी से फसल काटें।'
+                              : 'Grow better. Harvest smarter.');
+                      final topPad = MediaQuery.of(context).padding.top;
+                      return Container(
+                        height: headerHeight + topPad * 0.35,
                         width: double.infinity,
                         decoration: const BoxDecoration(
                           image: DecorationImage(
-                            image: AssetImage('assets/images/add_field_template.png'),
+                            image: AssetImage('assets/images/fields_hero_photo.png'),
                             fit: BoxFit.cover,
-                            alignment: Alignment.topCenter,
+                            alignment: Alignment.center,
                           ),
                         ),
-                      ),
-                      Positioned(
-                        top: MediaQuery.of(context).padding.top + 6,
-                        left: 10,
-                        child: GestureDetector(
-                          onTap: () => context.pop(),
-                          behavior: HitTestBehavior.opaque,
-                          child: const SizedBox(
-                            width: 44,
-                            height: 44,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                const Color(0xFF113322).withValues(alpha: 0.65),
+                                const Color(0xFF1B4332).withValues(alpha: 0.45),
+                              ],
+                            ),
+                          ),
+                          padding: EdgeInsets.fromLTRB(10, topPad + 4, 16, 18),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              GestureDetector(
+                                onTap: () => context.pop(),
+                                behavior: HitTestBehavior.opaque,
+                                child: Container(
+                                  width: 40,
+                                  height: 40,
+                                  decoration: BoxDecoration(
+                                    color: Colors.black.withValues(alpha: 0.28),
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: const Icon(
+                                    Icons.arrow_back_rounded,
+                                    color: Colors.white,
+                                    size: 22,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      title,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 22,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      subtitle,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: Colors.white.withValues(alpha: 0.9),
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                      ),
-                    ],
+                      );
+                    },
                   ),
                 ),
 

@@ -454,101 +454,107 @@ class _AskWeedGuardChatScreenState extends ConsumerState<AskWeedGuardChatScreen>
                   ),
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(22),
-                    child: Stack(
-                      children: [
-                        // The exact cropped menu template image
-                        Image.asset(
-                          'assets/images/weedguard_chat_menu.png',
-                          width: menuWidth,
-                          height: menuHeight,
-                          fit: BoxFit.fill,
-                        ),
-
-                        // 5 Interactive Hitboxes matching the 5 menu rows
-                        Column(
-                          children: [
-                            // 1. Chat History
-                            Expanded(
-                              child: Material(
-                                color: Colors.transparent,
-                                child: InkWell(
-                                  splashColor: const Color(0xFF1B4332).withValues(alpha: 0.12),
-                                  highlightColor: const Color(0xFF1B4332).withValues(alpha: 0.06),
-                                  onTap: () {
-                                    Navigator.of(ctx).pop();
-                                    _showChatHistory();
-                                  },
-                                  child: const SizedBox.expand(),
-                                ),
-                              ),
+                    child: Container(
+                      width: menuWidth,
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(22),
+                        border: Border.all(color: const Color(0xFFDCEEE0), width: 1.2),
+                      ),
+                      child: Builder(
+                        builder: (context) {
+                          final lang = _activeLanguageCode ?? ref.read(localeProvider).languageCode;
+                          final items = <(IconData, String, VoidCallback)>[
+                            (
+                              Icons.history_rounded,
+                              lang == 'kn'
+                                  ? 'ಚಾಟ್ ಇತಿಹಾಸ'
+                                  : (lang == 'hi' ? 'चैट इतिहास' : 'Chat History'),
+                              () {
+                                Navigator.of(ctx).pop();
+                                _showChatHistory();
+                              },
                             ),
-
-                            // 2. Saved Results
-                            Expanded(
-                              child: Material(
-                                color: Colors.transparent,
-                                child: InkWell(
-                                  splashColor: const Color(0xFF1B4332).withValues(alpha: 0.12),
-                                  highlightColor: const Color(0xFF1B4332).withValues(alpha: 0.06),
-                                  onTap: () {
-                                    Navigator.of(ctx).pop();
-                                    _showSavedResults();
-                                  },
-                                  child: const SizedBox.expand(),
-                                ),
-                              ),
+                            (
+                              Icons.bookmark_border_rounded,
+                              lang == 'kn'
+                                  ? 'ಉಳಿಸಿದ ಫಲಿತಾಂಶಗಳು'
+                                  : (lang == 'hi' ? 'सहेजे गए परिणाम' : 'Saved Results'),
+                              () {
+                                Navigator.of(ctx).pop();
+                                _showSavedResults();
+                              },
                             ),
-
-                            // 3. Language (English / ಕನ್ನಡ)
-                            Expanded(
-                              child: Material(
-                                color: Colors.transparent,
-                                child: InkWell(
-                                  splashColor: const Color(0xFF1B4332).withValues(alpha: 0.12),
-                                  highlightColor: const Color(0xFF1B4332).withValues(alpha: 0.06),
-                                  onTap: () {
-                                    Navigator.of(ctx).pop();
-                                    _showLanguagePicker();
-                                  },
-                                  child: const SizedBox.expand(),
-                                ),
-                              ),
+                            (
+                              Icons.translate_rounded,
+                              lang == 'kn'
+                                  ? 'ಭಾಷೆ'
+                                  : (lang == 'hi' ? 'भाषा' : 'Language'),
+                              () {
+                                Navigator.of(ctx).pop();
+                                _showLanguagePicker();
+                              },
                             ),
-
-                            // 4. How to Use
-                            Expanded(
-                              child: Material(
-                                color: Colors.transparent,
-                                child: InkWell(
-                                  splashColor: const Color(0xFF1B4332).withValues(alpha: 0.12),
-                                  highlightColor: const Color(0xFF1B4332).withValues(alpha: 0.06),
-                                  onTap: () {
-                                    Navigator.of(ctx).pop();
-                                    _showHowToUse();
-                                  },
-                                  child: const SizedBox.expand(),
-                                ),
-                              ),
+                            (
+                              Icons.info_outline_rounded,
+                              lang == 'kn'
+                                  ? 'ಬಳಸುವ ವಿಧಾನ'
+                                  : (lang == 'hi' ? 'उपयोग कैसे करें' : 'How to Use'),
+                              () {
+                                Navigator.of(ctx).pop();
+                                _showHowToUse();
+                              },
                             ),
-
-                            // 5. Help & Feedback
-                            Expanded(
-                              child: Material(
-                                color: Colors.transparent,
-                                child: InkWell(
-                                  splashColor: const Color(0xFF1B4332).withValues(alpha: 0.12),
-                                  highlightColor: const Color(0xFF1B4332).withValues(alpha: 0.06),
-                                  onTap: () {
-                                    Navigator.of(ctx).pop();
-                                    _showHelpAndFeedback();
-                                  },
-                                  child: const SizedBox.expand(),
-                                ),
-                              ),
+                            (
+                              Icons.help_outline_rounded,
+                              lang == 'kn'
+                                  ? 'ಸಹಾಯ ಮತ್ತು ಪ್ರತಿಕ್ರಿಯೆ'
+                                  : (lang == 'hi' ? 'सहायता और प्रतिक्रिया' : 'Help & Feedback'),
+                              () {
+                                Navigator.of(ctx).pop();
+                                _showHelpAndFeedback();
+                              },
                             ),
-                          ],
-                        ),
-                      ],
+                          ];
+
+                          return Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              for (int i = 0; i < items.length; i++) ...[
+                                Material(
+                                  color: Colors.transparent,
+                                  child: InkWell(
+                                    splashColor: const Color(0xFF1B4332).withValues(alpha: 0.12),
+                                    highlightColor: const Color(0xFF1B4332).withValues(alpha: 0.06),
+                                    onTap: items[i].$3,
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
+                                      child: Row(
+                                        children: [
+                                          Icon(items[i].$1, color: const Color(0xFF1B5E20), size: 22),
+                                          const SizedBox(width: 14),
+                                          Expanded(
+                                            child: Text(
+                                              items[i].$2,
+                                              style: const TextStyle(
+                                                fontSize: 15,
+                                                fontWeight: FontWeight.w600,
+                                                color: Color(0xFF1A1A1A),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                if (i < items.length - 1)
+                                  const Divider(height: 1, thickness: 1, color: Color(0xFFEAF3EC)),
+                              ],
+                            ],
+                          );
+                        },
+                      ),
                     ),
                   ),
                 ),

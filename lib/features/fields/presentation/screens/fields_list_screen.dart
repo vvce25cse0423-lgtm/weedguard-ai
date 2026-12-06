@@ -197,180 +197,255 @@ class _FieldsTemplateEmptyScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final isEn = Localizations.localeOf(context).languageCode == 'en';
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        return SingleChildScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: constraints.maxHeight),
-            child: IntrinsicHeight(
-              child: Stack(
-                children: [
-                  // Template background image perfectly scaled
-                  Image.asset(
-                    'assets/images/fields_template.png',
-                    width: double.infinity,
-                    fit: BoxFit.fitWidth,
-                  ),
-
-                  // If non-English (Kannada / Hindi), overlay localized title & subtitle cleanly without overlapping
-                  if (!isEn) ...[
-                    // Cover the top "My Fields" text area with localized title
-                    Positioned(
-                      left: 18,
-                      top: 74,
-                      child: Container(
-                        color: Colors.white,
-                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                        child: Text(
-                          l10n.myFields,
-                          style: const TextStyle(
-                            fontSize: 26,
+    return SingleChildScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(18, 12, 18, 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // ── App header (logo + tagline + profile) ──
+          Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: Image.asset(
+                  'assets/images/app_icon.png',
+                  width: 38,
+                  height: 38,
+                  fit: BoxFit.cover,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    RichText(
+                      text: const TextSpan(children: [
+                        TextSpan(
+                          text: 'Weed ',
+                          style: TextStyle(
+                            fontSize: 17,
                             fontWeight: FontWeight.w800,
-                            color: Color(0xFF1A1A1A),
+                            color: AppColors.textPrimary,
                           ),
                         ),
-                      ),
-                    ),
-
-                    // Cover the middle "No fields yet" card text area with crisp localized card content
-                    Positioned(
-                      left: constraints.maxWidth * 0.12,
-                      right: constraints.maxWidth * 0.12,
-                      top: (constraints.maxWidth / 0.562) * 0.58,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              l10n.noFieldsYet,
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w800,
-                                color: Color(0xFF1B4332),
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              l10n.noFieldsDesc,
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w500,
-                                color: Colors.grey.shade600,
-                                height: 1.3,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-
-                    // Cover the bottom pill with localized "Add field" text
-                    Positioned(
-                      left: constraints.maxWidth * 0.08,
-                      right: constraints.maxWidth * 0.08,
-                      bottom: (constraints.maxWidth / 0.562) * 0.075,
-                      height: 54,
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF1B5E20),
-                          borderRadius: BorderRadius.circular(28),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withOpacity(0.18),
-                              blurRadius: 10,
-                              offset: const Offset(0, 4),
-                            ),
-                          ],
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 20),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Row(
-                                children: [
-                                  Container(
-                                    width: 30,
-                                    height: 30,
-                                    decoration: BoxDecoration(
-                                      color: Colors.white.withOpacity(0.2),
-                                      shape: BoxShape.circle,
-                                    ),
-                                    child: const Icon(Icons.add, size: 18, color: Colors.white),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Text(
-                                    l10n.addField,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const Icon(Icons.arrow_forward_rounded, color: Colors.white, size: 20),
-                            ],
+                        TextSpan(
+                          text: 'Guard AI',
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.primary,
                           ),
                         ),
+                      ]),
+                    ),
+                    Text(
+                      l10n.tagline,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 10,
+                        color: AppColors.textSecondary,
                       ),
                     ),
                   ],
-
-                  // Top right Profile avatar tap zone
-                  Positioned(
-                    top: 14,
-                    right: 18,
-                    width: 50,
-                    height: 50,
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.translucent,
-                      onTap: onProfile,
-                      child: const SizedBox.expand(),
-                    ),
+                ),
+              ),
+              GestureDetector(
+                onTap: onProfile,
+                child: Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFE8F5E9),
+                    shape: BoxShape.circle,
+                    border: Border.all(color: const Color(0xFFC8E6C9)),
                   ),
-
-                  // Header '+' Add field icon tap zone
-                  Positioned(
-                    top: 70,
-                    right: 12,
-                    width: 64,
-                    height: 64,
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.translucent,
-                      onTap: onAdd,
-                      child: const SizedBox.expand(),
-                    ),
+                  child: const Icon(
+                    Icons.person_outline_rounded,
+                    color: Color(0xFF1B5E20),
+                    size: 20,
                   ),
+                ),
+              ),
+            ],
+          ),
 
-                  // "Add field" bottom pill button tap zone
-                  Positioned(
-                    left: 10,
-                    right: 10,
-                    bottom: 0,
-                    height: 120,
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.translucent,
-                      onTap: onAdd,
-                      child: const SizedBox.expand(),
+          const SizedBox(height: 18),
+
+          // ── "My Fields" + "+" row ──
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
+                child: Text(
+                  l10n.myFields,
+                  style: const TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF1A1A1A),
+                  ),
+                ),
+              ),
+              IconButton(
+                onPressed: onAdd,
+                icon: const Icon(Icons.add_rounded, color: Color(0xFF1B5E20), size: 28),
+                tooltip: l10n.addField,
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 12),
+
+          // ── Hero empty-state card (photo + localized text) ──
+          Container(
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(color: const Color(0xFFE2EFE3), width: 1.2),
+              boxShadow: [
+                BoxShadow(
+                  color: const Color(0xFF1B4332).withValues(alpha: 0.08),
+                  blurRadius: 18,
+                  offset: const Offset(0, 6),
+                ),
+              ],
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(22),
+              child: Column(
+                children: [
+                  Stack(
+                    clipBehavior: Clip.none,
+                    alignment: Alignment.bottomCenter,
+                    children: [
+                      Image.asset(
+                        'assets/images/fields_hero_photo.png',
+                        width: double.infinity,
+                        height: 185,
+                        fit: BoxFit.cover,
+                      ),
+                      Positioned(
+                        bottom: -1,
+                        left: 0,
+                        right: 0,
+                        child: Container(
+                          height: 22,
+                          decoration: const BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.vertical(
+                              top: Radius.elliptical(220, 28),
+                            ),
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        bottom: -18,
+                        child: Container(
+                          width: 54,
+                          height: 54,
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            shape: BoxShape.circle,
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.08),
+                                blurRadius: 8,
+                                offset: const Offset(0, 2),
+                              ),
+                            ],
+                          ),
+                          child: const Icon(
+                            Icons.eco_rounded,
+                            color: Color(0xFF2E7D32),
+                            size: 28,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 28),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(22, 0, 22, 26),
+                    child: Column(
+                      children: [
+                        Text(
+                          l10n.noFieldsYet,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF1B4332),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          l10n.noFieldsDesc,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500,
+                            color: Colors.grey.shade600,
+                            height: 1.4,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
               ),
             ),
           ),
-        );
-      },
+
+          const SizedBox(height: 22),
+
+          // ── Full-width "+ Add field ->" pill button ──
+          Material(
+            color: const Color(0xFF1B5E20),
+            borderRadius: BorderRadius.circular(28),
+            elevation: 4,
+            shadowColor: const Color(0xFF1B5E20).withValues(alpha: 0.35),
+            child: InkWell(
+              onTap: onAdd,
+              borderRadius: BorderRadius.circular(28),
+              child: Container(
+                height: 56,
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 30,
+                          height: 30,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.2),
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(Icons.add, size: 18, color: Colors.white),
+                        ),
+                        const SizedBox(width: 12),
+                        Text(
+                          l10n.addField,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const Icon(Icons.arrow_forward_rounded, color: Colors.white, size: 20),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

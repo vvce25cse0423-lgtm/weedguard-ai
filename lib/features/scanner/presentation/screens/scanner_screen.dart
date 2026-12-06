@@ -216,7 +216,26 @@ class _SelectStep extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final isNonEnglish = l10n.locale.languageCode != 'en';
+    final lang = l10n.locale.languageCode;
+    final heroTitle = lang == 'kn'
+        ? 'ಹೊಲದ ಚಿತ್ರವನ್ನು ಸೆರೆಹಿಡಿಯಿರಿ'
+        : (lang == 'hi' ? 'खेत की तस्वीर लें' : 'Capture field image');
+    final heroDesc = lang == 'kn'
+        ? 'ಬೆಳೆ ಪ್ರದೇಶದ ಸ್ಪಷ್ಟ ಮತ್ತು ಬೆಳಕಿರುವ ಫೋಟೋ ತೆಗೆಯಿರಿ. ಗುರಿ ಪ್ರದೇಶ ಸಂಪೂರ್ಣವಾಗಿ ಕಾಣುವಂತೆ ನೋಡಿಕೊಳ್ಳಿ.'
+        : (lang == 'hi'
+            ? 'फसल क्षेत्र की स्पष्ट और अच्छी रोशनी वाली तस्वीर लें। सुनिश्चित करें कि पूरा क्षेत्र दिखे।'
+            : 'Take a clear, well-lit photograph of the crop area. Ensure the image covers the target zone adequately.');
+    final cameraSub = lang == 'kn'
+        ? 'ಹೊಸ ಫೋಟೋ ತೆಗೆಯಿರಿ'
+        : (lang == 'hi' ? 'नई तस्वीर खींचें' : 'Capture a new photograph');
+    final gallerySub = lang == 'kn'
+        ? 'ಇರುವ ಫೋಟೋಗಳಿಂದ ಆರಿಸಿ'
+        : (lang == 'hi' ? 'मौजूदा तस्वीरों में से चुनें' : 'Choose from existing photos');
+    final tipText = lang == 'kn'
+        ? 'ಗುರುತಿಸುವಿಕೆಯ ನಿಖರತೆ ಚಿತ್ರದ ಗುಣಮಟ್ಟವನ್ನು ಅವಲಂಬಿಸಿರುತ್ತದೆ. ನೆರಳುಗಳನ್ನು ತಪ್ಪಿಸಿ ಮತ್ತು ಪ್ರತಿ ಬಾರಿ ಒಂದೇ ಕೋನದಿಂದ ಫೋಟೋ ತೆಗೆಯಿರಿ.'
+        : (lang == 'hi'
+            ? 'पहचान की सटीकता तस्वीर की गुणवत्ता पर निर्भर करती है। छाया से बचें और हर बार एक ही कोण से फोटो लें।'
+            : 'Detection accuracy depends on image quality. Avoid shadows across the frame. Capture from a consistent angle for reliable comparison between scans.');
 
     return Column(
       children: [
@@ -225,215 +244,277 @@ class _SelectStep extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
             child: Container(
               padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(color: AppColors.errorContainer, borderRadius: BorderRadius.circular(8)),
+              decoration: BoxDecoration(
+                color: AppColors.errorContainer,
+                borderRadius: BorderRadius.circular(8),
+              ),
               child: Text(error!, style: const TextStyle(color: AppColors.error, fontSize: 13)),
             ),
           ),
-
         Expanded(
-          child: LayoutBuilder(builder: (context, constraints) {
-            final imgW = constraints.maxWidth;
-            final imgH = imgW / (1033 / 1336);
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(0, 0, 0, 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // ── Top Bar ──
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 6, 16, 4),
+                  child: Row(
+                    children: [
+                      IconButton(
+                        icon: const Icon(Icons.arrow_back_rounded, color: Color(0xFF1B4332)),
+                        onPressed: onBack,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        l10n.scanField,
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF1B4332),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
 
-            // Tap zone fractions (relative to image height)
-            final cameraTop    = imgH * 0.269;
-            final cameraBottom = imgH * 0.516;
-            final galleryTop    = imgH * 0.524;
-            final galleryBottom = imgH * 0.748;
-            final backBtnTop = imgH * 0.01;
-
-            return SingleChildScrollView(
-              child: SizedBox(
-                width: imgW,
-                height: imgH,
-                child: Stack(
-                  children: [
-                    // Full template image
-                    Image.asset('assets/images/scanner_bg.png',
-                        width: imgW, height: imgH, fit: BoxFit.fill),
-
-                    // Localized Header when Kannada or Hindi selected
-                    if (isNonEnglish)
-                      Positioned(
-                        left: 0,
-                        right: 0,
-                        top: 0,
-                        height: imgH * 0.08,
-                        child: Container(
-                          color: Theme.of(context).scaffoldBackgroundColor,
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                          child: Row(
+                // ── Hero Banner ──
+                Container(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 0, 0),
+                  decoration: const BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [Color(0xFFF6FBF7), Color(0xFFE1F3E4)],
+                    ),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Expanded(
+                        flex: 6,
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: 18),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              IconButton(
-                                icon: const Icon(Icons.arrow_back_rounded, color: Color(0xFF1B4332)),
-                                onPressed: onBack,
-                              ),
-                              const SizedBox(width: 4),
                               Text(
-                                l10n.scanField,
+                                heroTitle,
                                 style: const TextStyle(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.w700,
-                                  color: Color(0xFF1B4332),
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF163828),
+                                  height: 1.2,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                heroDesc,
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  color: Color(0xFF335C44),
+                                  height: 1.4,
                                 ),
                               ),
                             ],
                           ),
                         ),
                       ),
-
-                    // Localized Camera card
-                    if (isNonEnglish)
-                      Positioned(
-                        left: 20,
-                        right: 20,
-                        top: cameraTop + 8,
-                        height: (cameraBottom - cameraTop) - 16,
-                        child: IgnorePointer(
-                          child: Container(
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFE8F5E9).withOpacity(0.96),
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(color: const Color(0xFF81C784)),
-                            ),
-                            padding: const EdgeInsets.symmetric(horizontal: 16),
-                            child: Row(
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.all(12),
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFF2E7D32),
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: const Icon(Icons.camera_alt_rounded, color: Colors.white, size: 28),
-                                ),
-                                const SizedBox(width: 14),
-                                Expanded(
-                                  child: Column(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        l10n.takePhoto,
-                                        style: const TextStyle(
-                                          fontSize: 16,
-                                          fontWeight: FontWeight.w700,
-                                          color: Color(0xFF1B5E20),
-                                        ),
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        l10n.locale.languageCode == 'kn'
-                                            ? 'ಕ್ಯಾಮೆರಾ ಬಳಸಿ ಕಳೆ ಗುರುತಿಸಿ'
-                                            : 'कैमरे से खेत स्कैन करें',
-                                        style: const TextStyle(fontSize: 11, color: Color(0xFF2E7D32)),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
+                      Expanded(
+                        flex: 4,
+                        child: Image.asset(
+                          'assets/images/scanner_phone_illus.png',
+                          fit: BoxFit.contain,
+                          alignment: Alignment.bottomRight,
                         ),
                       ),
-
-                    // Localized Gallery card
-                    if (isNonEnglish)
-                      Positioned(
-                        left: 20,
-                        right: 20,
-                        top: galleryTop + 8,
-                        height: (galleryBottom - galleryTop) - 16,
-                        child: IgnorePointer(
-                          child: Container(
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFF1F8F1).withOpacity(0.96),
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(color: const Color(0xFFA5D6A7)),
-                            ),
-                            padding: const EdgeInsets.symmetric(horizontal: 16),
-                            child: Row(
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.all(12),
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFF388E3C),
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: const Icon(Icons.photo_library_rounded, color: Colors.white, size: 28),
-                                ),
-                                const SizedBox(width: 14),
-                                Expanded(
-                                  child: Column(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        l10n.chooseGallery,
-                                        style: const TextStyle(
-                                          fontSize: 16,
-                                          fontWeight: FontWeight.w700,
-                                          color: Color(0xFF1B5E20),
-                                        ),
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        l10n.locale.languageCode == 'kn'
-                                            ? 'ಗ್ಯಾಲರಿಯಿಂದ ಫೋಟೋ ಆರಿಸಿ'
-                                            : 'गैलरी से फोटो चुनें',
-                                        style: const TextStyle(fontSize: 11, color: Color(0xFF388E3C)),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-
-                    // Floating back arrow (only widget, positioned over image arrow)
-                    Positioned(
-                      left: 8,
-                      top: backBtnTop,
-                      child: GestureDetector(
-                        onTap: onBack,
-                        behavior: HitTestBehavior.opaque,
-                        child: Container(
-                          width: 44, height: 44,
-                          color: Colors.transparent,
-                        ),
-                      ),
-                    ),
-
-                    // Transparent Camera tap zone
-                    Positioned(
-                      left: 0, right: 0,
-                      top: cameraTop,
-                      height: cameraBottom - cameraTop,
-                      child: GestureDetector(
-                        onTap: onCamera,
-                        behavior: HitTestBehavior.translucent,
-                        child: Container(color: Colors.transparent),
-                      ),
-                    ),
-
-                    // Transparent Gallery tap zone
-                    Positioned(
-                      left: 0, right: 0,
-                      top: galleryTop,
-                      height: galleryBottom - galleryTop,
-                      child: GestureDetector(
-                        onTap: onGallery,
-                        behavior: HitTestBehavior.translucent,
-                        child: Container(color: Colors.transparent),
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            );
-          }),
+
+                const SizedBox(height: 18),
+
+                // ── Camera Card ──
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Material(
+                    color: const Color(0xFFF4FBF5),
+                    borderRadius: BorderRadius.circular(18),
+                    child: InkWell(
+                      onTap: onCamera,
+                      borderRadius: BorderRadius.circular(18),
+                      child: Container(
+                        padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(color: const Color(0xFFCDE7D0)),
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFDDF3E0),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: const Icon(
+                                Icons.camera_alt_outlined,
+                                color: Color(0xFF1B5E20),
+                                size: 26,
+                              ),
+                            ),
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    l10n.takePhoto,
+                                    style: const TextStyle(
+                                      fontSize: 17,
+                                      fontWeight: FontWeight.w800,
+                                      color: Color(0xFF1B4332),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    cameraSub,
+                                    style: const TextStyle(
+                                      fontSize: 12.5,
+                                      color: Color(0xFF456654),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Image.asset(
+                              'assets/images/scanner_camera_illus.png',
+                              width: 78,
+                              height: 60,
+                              fit: BoxFit.contain,
+                            ),
+                            const SizedBox(width: 4),
+                            const Icon(Icons.chevron_right_rounded, color: Color(0xFF1B5E20)),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+
+                const SizedBox(height: 14),
+
+                // ── Gallery Card ──
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Material(
+                    color: const Color(0xFFF5F9FD),
+                    borderRadius: BorderRadius.circular(18),
+                    child: InkWell(
+                      onTap: onGallery,
+                      borderRadius: BorderRadius.circular(18),
+                      child: Container(
+                        padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(color: const Color(0xFFD5E4F3)),
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFE3EFFA),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: const Icon(
+                                Icons.photo_library_outlined,
+                                color: Color(0xFF1E5F74),
+                                size: 26,
+                              ),
+                            ),
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    l10n.chooseGallery,
+                                    style: const TextStyle(
+                                      fontSize: 17,
+                                      fontWeight: FontWeight.w800,
+                                      color: Color(0xFF1B4332),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    gallerySub,
+                                    style: const TextStyle(
+                                      fontSize: 12.5,
+                                      color: Color(0xFF456654),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Image.asset(
+                              'assets/images/scanner_gallery_illus.png',
+                              width: 78,
+                              height: 60,
+                              fit: BoxFit.contain,
+                            ),
+                            const SizedBox(width: 4),
+                            const Icon(Icons.chevron_right_rounded, color: Color(0xFF1E5F74)),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+
+                const SizedBox(height: 18),
+
+                // ── Tip Banner ──
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFEBF6EC),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: const Color(0xFFCDE7D0)),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          width: 28,
+                          height: 28,
+                          decoration: const BoxDecoration(
+                            color: Color(0xFF1B5E20),
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(Icons.info_outline_rounded, color: Colors.white, size: 17),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            tipText,
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              color: Color(0xFF284D38),
+                              height: 1.4,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ],
     );

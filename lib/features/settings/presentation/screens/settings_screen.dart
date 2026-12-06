@@ -228,24 +228,80 @@ class SettingsScreen extends ConsumerWidget {
             children: [
               SizedBox(
                 width: double.infinity,
-                height: 110 + topPad,
+                height: 118 + topPad,
                 child: Image.asset(
-                  'assets/images/settings_header.png',
+                  'assets/images/fields_hero_photo.png',
                   fit: BoxFit.cover,
                   alignment: Alignment.topCenter,
                 ),
               ),
-              Positioned(
-                bottom: 0, left: 0, right: 0,
+              Positioned.fill(
                 child: Container(
-                  height: 40,
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
-                      begin: Alignment.bottomCenter,
-                      end: Alignment.topCenter,
-                      colors: [Theme.of(context).scaffoldBackgroundColor, Colors.transparent],
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        const Color(0xFFF6FBF7).withValues(alpha: 0.78),
+                        const Color(0xFFF6FBF7).withValues(alpha: 0.68),
+                        Theme.of(context).scaffoldBackgroundColor,
+                      ],
+                      stops: const [0.0, 0.55, 1.0],
                     ),
                   ),
+                ),
+              ),
+              Positioned(
+                left: 20,
+                right: 20,
+                top: topPad + 16,
+                child: Row(
+                  children: [
+                    Container(
+                      width: 48,
+                      height: 48,
+                      decoration: const BoxDecoration(
+                        color: Color(0xFFD9ECDD),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.settings_rounded,
+                        color: Color(0xFF1B4332),
+                        size: 26,
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            l10n.settings,
+                            style: const TextStyle(
+                              fontSize: 24,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF102A1C),
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            locale.languageCode == 'kn'
+                                ? 'ನಿಮ್ಮ ಖಾತೆ ಮತ್ತು ಆದ್ಯತೆಗಳನ್ನು ನಿರ್ವಹಿಸಿ'
+                                : (locale.languageCode == 'hi'
+                                    ? 'अपना खाता और प्राथमिकताएं प्रबंधित करें'
+                                    : 'Manage your account and preferences'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              color: Color(0xFF3E5947),
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],

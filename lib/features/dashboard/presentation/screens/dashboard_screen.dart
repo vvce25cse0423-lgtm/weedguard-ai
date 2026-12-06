@@ -1229,41 +1229,113 @@ class _EmptyScansCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(20),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final width = constraints.maxWidth;
-          // Target only the "Scan now >" button pill in the placeholder:
-          // x: 40% -> 83%, y: 67% -> 87%
-          final btnLeft = width * 0.40;
-          final btnRight = width * 0.16;
-          final btnTop = (width / (1824 / 688)) * 0.69;
-          final btnHeight = (width / (1824 / 688)) * 0.26;
+    final lang = AppLocalizations.of(context).locale.languageCode;
+    final title = lang == 'kn'
+        ? 'ಇನ್ನೂ ಯಾವುದೇ ಸ್ಕ್ಯಾನ್‌ಗಳಿಲ್ಲ'
+        : (lang == 'hi' ? 'अभी तक कोई स्कैन नहीं' : 'No scans yet');
+    final desc = lang == 'kn'
+        ? 'ಕಳೆ ಗುರುತಿಸುವಿಕೆಯ ಫಲಿತಾಂಶಗಳನ್ನು ನೋಡಲು ಹೊಲವನ್ನು ಸ್ಕ್ಯಾನ್ ಮಾಡಿ.'
+        : (lang == 'hi'
+            ? 'खरपतवार पहचान परिणाम देखने के लिए खेत को स्कैन करें।'
+            : 'Scan a field to see weed detection results here.');
+    final cta = lang == 'kn'
+        ? 'ಈಗ ಸ್ಕ್ಯಾನ್ ಮಾಡಿ'
+        : (lang == 'hi' ? 'अभी स्कैन करें' : 'Scan now');
 
-          return Stack(
+    return Container(
+      decoration: BoxDecoration(
+        color: const Color(0xFFF3FAF4),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: const Color(0xFFDCEEE0), width: 1.2),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(20),
+        child: IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Image.asset(
-                'assets/images/no_scans_placeholder.png',
-                width: double.infinity,
-                fit: BoxFit.fitWidth,
+              SizedBox(
+                width: 118,
+                child: Image.asset(
+                  'assets/images/no_scans_plant_left.png',
+                  fit: BoxFit.cover,
+                ),
               ),
-              Positioned(
-                left: btnLeft,
-                right: btnRight,
-                top: btnTop,
-                height: btnHeight,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: onScan,
-                  child: Container(
-                    color: Colors.transparent,
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 14, 14, 14),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Container(
+                        width: 38,
+                        height: 38,
+                        decoration: const BoxDecoration(
+                          color: Color(0xFFDDF3E0),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          Icons.camera_alt_rounded,
+                          color: Color(0xFF1B8A3A),
+                          size: 20,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        title,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF0E3A22),
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        desc,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: Colors.grey.shade700,
+                          height: 1.3,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Material(
+                        color: const Color(0xFF14913B),
+                        borderRadius: BorderRadius.circular(24),
+                        child: InkWell(
+                          onTap: onScan,
+                          borderRadius: BorderRadius.circular(24),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.camera_alt_rounded, color: Colors.white, size: 15),
+                                const SizedBox(width: 6),
+                                Text(
+                                  cta,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                const Icon(Icons.chevron_right_rounded, color: Colors.white, size: 17),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
             ],
-          );
-        },
+          ),
+        ),
       ),
     );
   }
