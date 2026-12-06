@@ -265,6 +265,8 @@ class _NavItem extends StatelessWidget {
                         height: iconSize,
                         color: iconColor,
                         fit: BoxFit.contain,
+                        filterQuality: FilterQuality.high,
+                        isAntiAlias: true,
                       )
                     : Icon(
                         icon,
