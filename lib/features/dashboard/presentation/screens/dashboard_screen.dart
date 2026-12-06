@@ -16,6 +16,7 @@ import '../../../../core/utils/date_formatter.dart';
 import '../../../../core/l10n/app_localizations.dart';
 import '../../../../core/providers/app_providers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../../spray_window/data/spray_window_service.dart';
 import '../../../spray_window/presentation/widgets/spray_window_dialog.dart';
 import '../../../history/presentation/screens/scan_history_screen.dart';
 import '../../../../shared/widgets/scan_thumbnail_image.dart';
@@ -168,7 +169,30 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
     if (mounted) {
       setState(() => _isRefreshing = false);
+      _checkSprayMonitor();
     }
+  }
+
+  void _checkSprayMonitor() {
+    final weather = ref.read(weatherProvider).valueOrNull;
+    if (weather == null || !mounted) return;
+    final windMs = (weather['wind_speed'] as num?)?.toDouble() ?? 1.8;
+    final temp = (weather['temp'] as num?)?.toDouble() ?? 26.5;
+    final humidity = (weather['humidity'] as num?)?.toInt() ?? 60;
+    final mainStr = (weather['main'] as String? ?? '').toLowerCase();
+    final clouds = (weather['clouds'] as num?)?.toInt() ?? 15;
+    final rainChance = mainStr.contains('rain') ? 75 : (clouds > 70 ? 35 : 10);
+    final lang = AppLocalizations.of(context).locale.languageCode;
+    SprayAlertMonitor.checkAndNotifyIfDue(
+      currentLat: (weather['lat'] as num?)?.toDouble(),
+      currentLon: (weather['lon'] as num?)?.toDouble(),
+      currentLocationName: weather['city'] as String?,
+      currentWindKmh: windMs * 3.6,
+      currentTempC: temp,
+      currentHumidity: humidity,
+      currentRainChance: rainChance,
+      languageCode: lang,
+    );
   }
 
   @override
@@ -213,6 +237,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<AsyncValue<Map<String, dynamic>?>>(weatherProvider, (_, next) {
+      if (next.hasValue && next.value != null) {
+        _checkSprayMonitor();
+      }
+    });
     final fieldsAsync = ref.watch(dashboardFieldsProvider);
     final scansAsync = ref.watch(dashboardScansProvider);
     final user = Supabase.instance.client.auth.currentUser;
@@ -488,19 +517,45 @@ class _HeroSection extends StatelessWidget {
                           },
                         ),
                         const SizedBox(width: 6),
-                        GestureDetector(
-                          onTap: () => SprayWindowDialog.show(context),
-                          child: Container(
-                            width: 34,
-                            height: 34,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: Colors.white.withValues(alpha: 0.18),
-                              border: Border.all(color: Colors.white54, width: 1.5),
-                            ),
-                            child: const Icon(Icons.wb_twilight_rounded,
-                                color: Colors.amberAccent, size: 18),
-                          ),
+                        Consumer(
+                          builder: (context, ref, _) {
+                            final weather = ref.watch(weatherProvider).valueOrNull;
+                            final fields = ref.watch(dashboardFieldsProvider).valueOrNull ?? const [];
+                            final scans = ref.watch(dashboardScansProvider).valueOrNull ?? const [];
+                            return GestureDetector(
+                              onTap: () {
+                                final windMs = (weather?['wind_speed'] as num?)?.toDouble() ?? 1.89;
+                                final temp = (weather?['temp'] as num?)?.toDouble() ?? 26.5;
+                                final humidity = (weather?['humidity'] as num?)?.toInt() ?? 62;
+                                final mainStr = (weather?['main'] as String? ?? '').toLowerCase();
+                                final clouds = (weather?['clouds'] as num?)?.toInt() ?? 15;
+                                final rainChance = mainStr.contains('rain') ? 75 : (clouds > 70 ? 35 : 12);
+                                SprayWindowDialog.show(
+                                  context,
+                                  windSpeed: windMs * 3.6,
+                                  temperature: temp,
+                                  humidity: humidity,
+                                  rainChance: rainChance,
+                                  locationName: weather?['city'] as String?,
+                                  lat: (weather?['lat'] as num?)?.toDouble(),
+                                  lon: (weather?['lon'] as num?)?.toDouble(),
+                                  fields: fields,
+                                  recentScans: scans,
+                                );
+                              },
+                              child: Container(
+                                width: 34,
+                                height: 34,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: Colors.white.withValues(alpha: 0.18),
+                                  border: Border.all(color: Colors.white54, width: 1.5),
+                                ),
+                                child: const Icon(Icons.wb_twilight_rounded,
+                                    color: Colors.amberAccent, size: 18),
+                              ),
+                            );
+                          },
                         ),
                         const SizedBox(width: 6),
                         Consumer(
