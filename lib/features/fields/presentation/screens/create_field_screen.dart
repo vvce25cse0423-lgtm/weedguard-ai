@@ -231,13 +231,12 @@ class _CreateFieldScreenState extends State<CreateFieldScreen> {
 
                           // ── Field information section ──
                           _buildSectionCard(
-                            icon: Icons.eco,
-                            iconColor: const Color(0xFF2D6A4F),
+                            iconAsset: 'assets/images/add_field_info.png',
                             title: AppLocalizations.of(context).fieldInfo,
                             children: [
                               _buildInputField(
                                 label: AppLocalizations.of(context).fieldName,
-                                icon: Icons.spa_outlined,
+                                iconAsset: 'assets/images/add_field_name.png',
                                 child: TextFormField(
                                   controller: _nameCtrl,
                                   decoration: _cleanInputDecoration(AppLocalizations.of(context).enterFieldName),
@@ -247,7 +246,7 @@ class _CreateFieldScreenState extends State<CreateFieldScreen> {
                               const SizedBox(height: 14),
                               _buildInputField(
                                 label: AppLocalizations.of(context).cropType,
-                                icon: Icons.grass_outlined,
+                                iconAsset: 'assets/images/add_field_crop.png',
                                 child: DropdownButtonHideUnderline(
                                   child: DropdownButton<String>(
                                     value: _cropType,
@@ -264,7 +263,7 @@ class _CreateFieldScreenState extends State<CreateFieldScreen> {
                               const SizedBox(height: 14),
                               _buildInputField(
                                 label: AppLocalizations.of(context).areaHectares,
-                                icon: Icons.landscape_outlined,
+                                iconAsset: 'assets/images/add_field_area.png',
                                 child: TextFormField(
                                   controller: _areaCtrl,
                                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -282,25 +281,27 @@ class _CreateFieldScreenState extends State<CreateFieldScreen> {
 
                           // ── Location section ──
                           _buildSectionCard(
-                            icon: Icons.location_on,
-                            iconColor: const Color(0xFF2D6A4F),
+                            iconAsset: 'assets/images/add_field_loc_header.png',
                             title: AppLocalizations.of(context).locationText,
                             children: [
                               _buildInputField(
                                 label: AppLocalizations.of(context).locationLabel,
-                                icon: Icons.place_outlined,
+                                iconAsset: 'assets/images/add_field_loc_input.png',
                                 trailing: GestureDetector(
                                   onTap: _locating ? null : _detectLocation,
-                                  child: Container(
+                                  child: SizedBox(
                                     width: 38,
                                     height: 38,
-                                    decoration: const BoxDecoration(
-                                      color: Color(0xFFE8F5E9),
-                                      shape: BoxShape.circle,
-                                    ),
                                     child: _locating
                                         ? const Center(child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF1B5E20))))
-                                        : const Icon(Icons.my_location_rounded, color: Color(0xFF1B5E20), size: 20),
+                                        : ClipOval(
+                                            child: Image.asset(
+                                              'assets/images/add_field_gps.png',
+                                              width: 38,
+                                              height: 38,
+                                              fit: BoxFit.cover,
+                                            ),
+                                          ),
                                   ),
                                 ),
                                 child: TextFormField(
@@ -315,13 +316,12 @@ class _CreateFieldScreenState extends State<CreateFieldScreen> {
 
                           // ── Planting details section ──
                           _buildSectionCard(
-                            icon: Icons.calendar_month,
-                            iconColor: const Color(0xFF2D6A4F),
+                            iconAsset: 'assets/images/add_field_plant_header.png',
                             title: AppLocalizations.of(context).plantingDetails,
                             children: [
                               _buildInputField(
                                 label: AppLocalizations.of(context).plantingDate,
-                                icon: Icons.calendar_today_outlined,
+                                iconAsset: 'assets/images/add_field_plant_date.png',
                                 trailing: const Icon(Icons.calendar_today_outlined, color: Color(0xFF2D6A4F), size: 18),
                                 onTap: _pickDate,
                                 child: Text(
@@ -336,7 +336,7 @@ class _CreateFieldScreenState extends State<CreateFieldScreen> {
                               const SizedBox(height: 14),
                               _buildInputField(
                                 label: AppLocalizations.of(context).notesOptional,
-                                icon: Icons.notes_outlined,
+                                iconAsset: 'assets/images/add_field_notes.png',
                                 child: TextFormField(
                                   controller: _notesCtrl,
                                   maxLines: 3,
@@ -409,8 +409,7 @@ class _CreateFieldScreenState extends State<CreateFieldScreen> {
   }
 
   Widget _buildSectionCard({
-    required IconData icon,
-    required Color iconColor,
+    required String iconAsset,
     required String title,
     required List<Widget> children,
   }) {
@@ -432,23 +431,26 @@ class _CreateFieldScreenState extends State<CreateFieldScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Container(
-                width: 32,
-                height: 32,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFE8F5E9),
-                  borderRadius: BorderRadius.circular(8),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: Image.asset(
+                  iconAsset,
+                  width: 34,
+                  height: 34,
+                  fit: BoxFit.cover,
                 ),
-                child: Icon(icon, color: iconColor, size: 18),
               ),
               const SizedBox(width: 10),
-              Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                  color: Color(0xFF1B4332),
+              Expanded(
+                child: Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF1B4332),
+                  ),
                 ),
               ),
             ],
@@ -477,7 +479,7 @@ class _CreateFieldScreenState extends State<CreateFieldScreen> {
 
   Widget _buildInputField({
     required String label,
-    required IconData icon,
+    required String iconAsset,
     required Widget child,
     Widget? trailing,
     VoidCallback? onTap,
@@ -494,14 +496,14 @@ class _CreateFieldScreenState extends State<CreateFieldScreen> {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                color: const Color(0xFFE8F5E9),
-                borderRadius: BorderRadius.circular(10),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: Image.asset(
+                iconAsset,
+                width: 38,
+                height: 38,
+                fit: BoxFit.cover,
               ),
-              child: Icon(icon, color: const Color(0xFF2D6A4F), size: 20),
             ),
             const SizedBox(width: 12),
             Expanded(
