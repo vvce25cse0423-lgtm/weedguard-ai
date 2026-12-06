@@ -526,7 +526,7 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
   }
 
   Future<void> _startListening({bool allowRetry = true, bool resetSilentCount = true}) async {
-    if (_isDisposed || _isStartingListening) return;
+    if (_isDisposed || _isStartingListening || _exitAfterSpeech) return;
     _isStartingListening = true;
     final myEpoch = ++_sessionEpoch;
     _listenSessionEpoch = myEpoch;
@@ -696,17 +696,20 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
     if (normalized.isEmpty) return false;
 
     final exactExit = RegExp(
-      r'^(stop|leave|close|exit|quit|bye|goodbye|good bye|see you|see ya|done|finish|finished|thank you|thanks|ಸಾಕು|ಬೈ|ನಿಲ್ಲಿಸಿ|ಮುಚ್ಚಿ|ಹೋಗಿ ಬರುತ್ತೇನೆ|बस|बाय|अलविदा|बंद करो|खत्म)$',
+      r'^(stop|leave|close|exit|quit|bye|goodbye|good bye|good night|see you|see ya|done|finish|finished|thank you|thanks|ok bye|okay bye|ok thanks|okay thanks|ok thank you|okay thank you|ಸಾಕು|ಬೈ|ನಿಲ್ಲಿಸಿ|ಮುಚ್ಚಿ|ಹೋಗಿ ಬರುತ್ತೇನೆ|ಹೋಗ್ತೀನಿ|ಮತ್ತೆ ಸಿಗೋಣ|ಸರಿ ಧನ್ಯವಾದ|बस|बाय|अलविदा|बंद करो|खत्म|ठीक है धन्यवाद|फिर मिलेंगे)$',
     );
     if (exactExit.hasMatch(normalized)) return true;
 
     final phraseExit = RegExp(
-      r'\b(bye|goodbye|good bye|see you|see ya|end chat|end conversation|stop talking|leave the chat|leave conversation|exit voice|close voice|i am done|i\x27m done|that\x27s all|thats all|no more questions|thank you bye|thanks bye|saaku|hogibartini|hogi baruttene|mugisi|nillisi|alvida|band karo|bas karo|chalta hoon|chalti hoon)\b',
+      r'\b(bye|bye bye|goodbye|good bye|good night|see you|see ya|talk to you later|got to go|gotta go|i am going|i\x27m going|i am leaving|i\x27m leaving|end chat|end conversation|stop talking|leave the chat|leave conversation|exit voice|close voice|i am done|i\x27m done|that\x27s all|thats all|that\x27s it|nothing else|nothing more|no more questions|thank you bye|thanks bye|saaku|hogibartini|hogi baruttene|hogtini|matte sigona|mugisi|nillisi|alvida|band karo|bas karo|chalta hoon|chalti hoon|chalte hain|phir milenge)\b',
     );
     if (phraseExit.hasMatch(normalized)) return true;
 
     const nativeExitPhrases = [
       'ಹೋಗಿ ಬರುತ್ತೇನೆ',
+      'ಹೋಗ್ತೀನಿ',
+      'ಮತ್ತೆ ಸಿಗೋಣ',
+      'ಸರಿ ಧನ್ಯವಾದ',
       'ಸಾಕು',
       'ಮುಗಿಸಿ',
       'ನಿಲ್ಲಿಸಿ',
@@ -718,8 +721,30 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
       'रुक जाओ',
       'धन्यवाद बाय',
       'बस करो',
+      'फिर मिलेंगे',
+      'चलता हूँ',
+      'चलती हूँ',
+      'चलते हैं',
     ];
     return nativeExitPhrases.any((p) => normalized.contains(p));
+  }
+
+  bool _isAiFarewellResponse(String text) {
+    final lower = text.trim().toLowerCase();
+    if (lower.isEmpty) return false;
+    if (RegExp(r'\b(goodbye|good bye|bye|see you|take care|have a great|healthy harvest|talk to you later)\b')
+        .hasMatch(lower)) {
+      return true;
+    }
+    const nativeFarewells = [
+      'ಮತ್ತೆ ಸಿಗೋಣ',
+      'ಶುಭಾಶಯಗಳು',
+      'ಹೋಗಿ ಬನ್ನಿ',
+      'फिर मिलेंगे',
+      'अलविदा',
+      'शुभकामनाएँ',
+    ];
+    return nativeFarewells.any((p) => lower.contains(p));
   }
 
   String _buildFarewellMessage(String lang) {
@@ -752,6 +777,7 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
     if (_isExitIntent(query)) {
       final farewell = _buildFarewellMessage(detectedLang);
       _exitAfterSpeech = true;
+      _autoListenAfterSpeech = false;
       _speakSessionEpoch = submitEpoch;
       setState(() {
         _activeLanguageCode = detectedLang;
@@ -760,7 +786,7 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
         _errorText = null;
       });
       // Safety timer in case TTS engine does not fire onComplete
-      _restartTimer = Timer(const Duration(seconds: 5), () {
+      _restartTimer = Timer(const Duration(seconds: 6), () {
         if (mounted && !_isDisposed && _exitAfterSpeech) {
           _handleCancelOrBack();
         }
@@ -837,6 +863,17 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
         throw Exception('Empty streamed response.');
       }
 
+      if (_isAiFarewellResponse(responseText)) {
+        _exitAfterSpeech = true;
+        _autoListenAfterSpeech = false;
+        _restartTimer?.cancel();
+        _restartTimer = Timer(const Duration(seconds: 8), () {
+          if (mounted && !_isDisposed && _exitAfterSpeech) {
+            _handleCancelOrBack();
+          }
+        });
+      }
+
       _ttsHelper.markStreamComplete();
 
       final aiMsg = ChatMessage(
@@ -880,6 +917,7 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
   }
 
   Future<void> _handleMicTap() async {
+    if (_exitAfterSpeech) return;
     HapticFeedback.lightImpact();
     if (_phase == _VoiceChatPhase.permissionDenied) {
       await openAppSettings();
