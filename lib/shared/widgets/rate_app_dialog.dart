@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/l10n/app_localizations.dart';
+import '../services/feedback_service.dart';
 
 class RateAppDialog extends StatefulWidget {
   const RateAppDialog({super.key});
@@ -107,6 +108,13 @@ class _RateAppDialogState extends State<RateAppDialog> {
       }
       await prefs.setString('weedguard_rating_date', DateTime.now().toIso8601String());
     } catch (_) {}
+
+    await FeedbackService.submitFeedback(
+      rating: _selectedStars,
+      tags: _selectedExperiences.toList(),
+      comment: _commentController.text.trim(),
+      source: 'settings_rate_app',
+    );
 
     if (!mounted) return;
     nav.pop();

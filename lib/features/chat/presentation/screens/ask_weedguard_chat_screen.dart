@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../../../shared/services/feedback_service.dart';
 import '../../../../core/providers/app_providers.dart';
 import '../../models/chat_message_model.dart';
 import '../../data/natural_tts_helper.dart';
@@ -1426,6 +1427,11 @@ class _AskWeedGuardChatScreenState extends ConsumerState<AskWeedGuardChatScreen>
                         'timestamp': DateTime.now().toIso8601String(),
                       };
                       await prefs.setString('weedguard_farmer_feedback', jsonEncode(feedbackData));
+                      await FeedbackService.submitFeedback(
+                        rating: selectedRating,
+                        comment: feedbackController.text.trim(),
+                        source: 'chat_help_feedback',
+                      );
 
                       if (ctx.mounted) Navigator.of(ctx).pop();
                       HapticFeedback.mediumImpact();
