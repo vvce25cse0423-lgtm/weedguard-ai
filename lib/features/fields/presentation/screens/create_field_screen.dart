@@ -37,6 +37,26 @@ class _CreateFieldScreenState extends State<CreateFieldScreen> {
 
   bool get _isEditing => widget.fieldId != null;
 
+  String _cropIconAsset(String crop) {
+    return switch (crop.trim().toLowerCase()) {
+      'onion' => 'assets/images/add_field_crop.png',
+      'tomato' => 'assets/images/crop_tomato.png',
+      'potato' => 'assets/images/crop_potato.png',
+      'chilli' => 'assets/images/crop_chilli.png',
+      'rice' => 'assets/images/crop_rice.png',
+      'wheat' => 'assets/images/crop_wheat.png',
+      'sugarcane' => 'assets/images/crop_sugarcane.png',
+      'cotton' => 'assets/images/crop_cotton.png',
+      'maize' => 'assets/images/crop_maize.png',
+      'soybean' => 'assets/images/crop_soybean.png',
+      'pulses' => 'assets/images/crop_pulses.png',
+      'vegetables' => 'assets/images/crop_vegetables.png',
+      'groundnut' => 'assets/images/crop_groundnut.png',
+      'sunflower' => 'assets/images/crop_sunflower.png',
+      _ => 'assets/images/crop_other.png',
+    };
+  }
+
   @override
   void initState() {
     super.initState();
@@ -246,7 +266,7 @@ class _CreateFieldScreenState extends State<CreateFieldScreen> {
                               const SizedBox(height: 14),
                               _buildInputField(
                                 label: AppLocalizations.of(context).cropType,
-                                iconAsset: 'assets/images/add_field_crop.png',
+                                iconAsset: _cropIconAsset(_cropType),
                                 child: DropdownButtonHideUnderline(
                                   child: DropdownButton<String>(
                                     value: _cropType,
