@@ -24,6 +24,12 @@ class AgronomyPdfReportService {
       } catch (_) {}
     }
 
+    Uint8List? appIconBytes;
+    try {
+      final iconData = await rootBundle.load('assets/images/app_icon.png');
+      appIconBytes = iconData.buffer.asUint8List();
+    } catch (_) {}
+
     final formattedDate = DateFormat('dd MMM yyyy, hh:mm a').format(result.analyzedAt);
     final severityStr = result.severity.name.toUpperCase();
 
@@ -74,88 +80,151 @@ class AgronomyPdfReportService {
           return [
             // ── Header Banner ──
             pw.Container(
-              padding: const pw.EdgeInsets.all(16),
               decoration: pw.BoxDecoration(
-                color: PdfColor.fromHex('#1B5E20'),
-                borderRadius: const pw.BorderRadius.all(pw.Radius.circular(8)),
+                color: PdfColor.fromHex('#144D27'),
+                borderRadius: const pw.BorderRadius.all(pw.Radius.circular(10)),
               ),
-              child: pw.Row(
-                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                crossAxisAlignment: pw.CrossAxisAlignment.center,
+              child: pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.stretch,
                 children: [
-                  pw.Column(
-                    crossAxisAlignment: pw.CrossAxisAlignment.start,
-                    children: [
-                      pw.Text(
-                        'WEEDGUARD AI - AGRONOMY REPORT',
-                        style: pw.TextStyle(
-                          color: PdfColors.white,
-                          fontSize: 16,
-                          fontWeight: pw.FontWeight.bold,
-                        ),
-                      ),
-                      pw.SizedBox(height: 4),
-                      pw.Text(
-                        'Precision Crop Health & Herbicide Prescription Advisory',
-                        style: pw.TextStyle(
-                          color: PdfColors.white,
-                          fontSize: 10,
-                          fontWeight: pw.FontWeight.normal,
-                        ),
-                      ),
-                    ],
-                  ),
                   pw.Container(
-                    padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    decoration: const pw.BoxDecoration(
-                      color: PdfColors.white,
-                      borderRadius: pw.BorderRadius.all(pw.Radius.circular(6)),
+                    height: 4,
+                    decoration: pw.BoxDecoration(
+                      color: PdfColor.fromHex('#66BB6A'),
+                      borderRadius: const pw.BorderRadius.vertical(top: pw.Radius.circular(10)),
                     ),
-                    child: pw.Text(
-                      'STATUS: VERIFIED',
-                      style: pw.TextStyle(
-                        color: PdfColor.fromHex('#1B5E20'),
-                        fontSize: 9,
-                        fontWeight: pw.FontWeight.bold,
-                      ),
+                  ),
+                  pw.Padding(
+                    padding: const pw.EdgeInsets.fromLTRB(16, 14, 16, 14),
+                    child: pw.Row(
+                      mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                      crossAxisAlignment: pw.CrossAxisAlignment.center,
+                      children: [
+                        pw.Row(
+                          crossAxisAlignment: pw.CrossAxisAlignment.center,
+                          children: [
+                            if (appIconBytes != null) ...[
+                              pw.ClipRRect(
+                                horizontalRadius: 8,
+                                verticalRadius: 8,
+                                child: pw.Image(
+                                  pw.MemoryImage(appIconBytes),
+                                  width: 34,
+                                  height: 34,
+                                  fit: pw.BoxFit.cover,
+                                ),
+                              ),
+                              pw.SizedBox(width: 10),
+                            ],
+                            pw.Column(
+                              crossAxisAlignment: pw.CrossAxisAlignment.start,
+                              children: [
+                                pw.Text(
+                                  'WEEDGUARD AI - AGRONOMY REPORT',
+                                  style: pw.TextStyle(
+                                    color: PdfColors.white,
+                                    fontSize: 15.5,
+                                    fontWeight: pw.FontWeight.bold,
+                                    letterSpacing: 0.4,
+                                  ),
+                                ),
+                                pw.SizedBox(height: 3),
+                                pw.Text(
+                                  'Precision Crop Health & Herbicide Prescription Advisory',
+                                  style: pw.TextStyle(
+                                    color: PdfColor.fromHex('#C8E6C9'),
+                                    fontSize: 9.5,
+                                    fontWeight: pw.FontWeight.normal,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                        pw.Container(
+                          padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          decoration: pw.BoxDecoration(
+                            color: PdfColors.white,
+                            borderRadius: const pw.BorderRadius.all(pw.Radius.circular(12)),
+                          ),
+                          child: pw.Row(
+                            mainAxisSize: pw.MainAxisSize.min,
+                            children: [
+                              pw.Container(
+                                width: 6,
+                                height: 6,
+                                decoration: pw.BoxDecoration(
+                                  color: PdfColor.fromHex('#2E7D32'),
+                                  shape: pw.BoxShape.circle,
+                                ),
+                              ),
+                              pw.SizedBox(width: 5),
+                              pw.Text(
+                                'STATUS: VERIFIED',
+                                style: pw.TextStyle(
+                                  color: PdfColor.fromHex('#144D27'),
+                                  fontSize: 8.5,
+                                  fontWeight: pw.FontWeight.bold,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
               ),
             ),
-            pw.SizedBox(height: 16),
+            pw.SizedBox(height: 14),
 
             // ── Metadata Grid ──
             pw.Container(
-              padding: const pw.EdgeInsets.all(12),
               decoration: pw.BoxDecoration(
-                color: PdfColor.fromHex('#F9FBF9'),
+                color: PdfColor.fromHex('#F6FBF7'),
                 borderRadius: const pw.BorderRadius.all(pw.Radius.circular(8)),
                 border: pw.Border.all(color: PdfColor.fromHex('#C8E6C9'), width: 1),
               ),
               child: pw.Row(
-                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                 children: [
-                  pw.Column(
-                    crossAxisAlignment: pw.CrossAxisAlignment.start,
-                    children: [
-                      _buildMetaRow('Date & Time:', formattedDate),
-                      pw.SizedBox(height: 6),
-                      _buildMetaRow('Field / Plot:', fieldName ?? 'Cultivated Farmland Plot'),
-                    ],
+                  pw.Container(
+                    width: 4,
+                    height: 46,
+                    decoration: pw.BoxDecoration(
+                      color: PdfColor.fromHex('#2E7D32'),
+                      borderRadius: const pw.BorderRadius.horizontal(left: pw.Radius.circular(8)),
+                    ),
                   ),
-                  pw.Column(
-                    crossAxisAlignment: pw.CrossAxisAlignment.start,
-                    children: [
-                      _buildMetaRow('Location / GPS:', locationLabel ?? 'Geo-Tagged Field'),
-                      pw.SizedBox(height: 6),
-                      _buildMetaRow('Target Crop:', singleCropName),
-                    ],
+                  pw.Expanded(
+                    child: pw.Padding(
+                      padding: const pw.EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      child: pw.Row(
+                        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                        children: [
+                          pw.Column(
+                            crossAxisAlignment: pw.CrossAxisAlignment.start,
+                            children: [
+                              _buildMetaRow('Date & Time:', formattedDate),
+                              pw.SizedBox(height: 6),
+                              _buildMetaRow('Field / Plot:', fieldName ?? 'Cultivated Farmland Plot'),
+                            ],
+                          ),
+                          pw.Column(
+                            crossAxisAlignment: pw.CrossAxisAlignment.start,
+                            children: [
+                              _buildMetaRow('Location / GPS:', locationLabel ?? 'Geo-Tagged Field'),
+                              pw.SizedBox(height: 6),
+                              _buildMetaRow('Target Crop:', singleCropName),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ],
               ),
             ),
-            pw.SizedBox(height: 16),
+            pw.SizedBox(height: 14),
 
             // ── Executive Diagnostic Summary (High Contrast Text & Backgrounds) ──
             pw.Row(
@@ -225,11 +294,12 @@ class AgronomyPdfReportService {
             ),
             pw.SizedBox(height: 6),
             pw.TableHelper.fromTextArray(
-              border: pw.TableBorder.all(color: PdfColor.fromHex('#E0E0E0'), width: 0.8),
+              border: pw.TableBorder.all(color: PdfColor.fromHex('#D9E5DC'), width: 0.8),
               headerStyle: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold, color: PdfColors.white),
-              headerDecoration: pw.BoxDecoration(color: PdfColor.fromHex('#1B5E20')),
+              headerDecoration: pw.BoxDecoration(color: PdfColor.fromHex('#144D27')),
+              oddRowDecoration: pw.BoxDecoration(color: PdfColor.fromHex('#F8FCF9')),
               cellStyle: pw.TextStyle(fontSize: 8.5, color: PdfColor.fromHex('#1A1A1A')),
-              cellPadding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              cellPadding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 7),
               headers: ['Species / Target', 'Category', 'Confidence', 'Risk Assessment'],
               data: [
                 // 1 Crop Name
@@ -265,11 +335,12 @@ class AgronomyPdfReportService {
             ),
             pw.SizedBox(height: 6),
             pw.TableHelper.fromTextArray(
-              border: pw.TableBorder.all(color: PdfColor.fromHex('#E0E0E0'), width: 0.8),
+              border: pw.TableBorder.all(color: PdfColor.fromHex('#F1DCD5'), width: 0.8),
               headerStyle: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold, color: PdfColors.white),
-              headerDecoration: pw.BoxDecoration(color: PdfColor.fromHex('#D84315')),
+              headerDecoration: pw.BoxDecoration(color: PdfColor.fromHex('#C63B14')),
+              oddRowDecoration: pw.BoxDecoration(color: PdfColor.fromHex('#FFF9F7')),
               cellStyle: pw.TextStyle(fontSize: 8.5, color: PdfColor.fromHex('#1A1A1A')),
-              cellPadding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              cellPadding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 7),
               headers: ['Target Weed', 'Prescribed Chemical', 'Standard Dosage', 'Application Method'],
               data: [
                 if (hasWeeds) ...[
@@ -334,15 +405,15 @@ class AgronomyPdfReportService {
             pw.SizedBox(height: 16),
 
             // ── Footer ──
-            pw.Divider(color: PdfColor.fromHex('#E0E0E0'), thickness: 0.8),
-            pw.SizedBox(height: 4),
+            pw.Divider(color: PdfColor.fromHex('#D5E3D8'), thickness: 0.8),
+            pw.SizedBox(height: 5),
             pw.Row(
               mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
               children: [
-                pw.Text('Generated by WeedGuard AI System • Field Intelligence',
+                pw.Text('Generated by WeedGuard AI System | Field Intelligence',
                     style: const pw.TextStyle(fontSize: 7.5, color: PdfColors.grey700)),
                 pw.Text('Share directly with Krishi Kendra & Retailers',
-                    style: pw.TextStyle(fontSize: 7.5, color: PdfColor.fromHex('#1B5E20'), fontWeight: pw.FontWeight.bold)),
+                    style: pw.TextStyle(fontSize: 7.5, color: PdfColor.fromHex('#144D27'), fontWeight: pw.FontWeight.bold)),
               ],
             ),
           ];
