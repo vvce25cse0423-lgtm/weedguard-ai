@@ -88,11 +88,13 @@ class AgronomyPdfReportService {
     }
 
     pdf.addPage(
-      pw.MultiPage(
+      pw.Page(
         pageFormat: PdfPageFormat.a4,
-        margin: const pw.EdgeInsets.all(32),
+        margin: const pw.EdgeInsets.all(22),
         build: (pw.Context context) {
-          return [
+          return pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+            children: [
             // ── Header Banner ──
             pw.Container(
               decoration: pw.BoxDecoration(
@@ -110,7 +112,7 @@ class AgronomyPdfReportService {
                     ),
                   ),
                   pw.Padding(
-                    padding: const pw.EdgeInsets.fromLTRB(16, 14, 16, 14),
+                    padding: const pw.EdgeInsets.fromLTRB(14, 10, 14, 10),
                     child: pw.Row(
                       mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                       crossAxisAlignment: pw.CrossAxisAlignment.center,
@@ -275,12 +277,12 @@ class AgronomyPdfReportService {
                 ),
               ],
             ),
-            pw.SizedBox(height: 16),
+            pw.SizedBox(height: 10),
 
             // ── Image if present ──
             if (imageBytes != null) ...[
               pw.Container(
-                height: 220,
+                height: 155,
                 width: double.infinity,
                 decoration: pw.BoxDecoration(
                   color: PdfColor.fromHex('#F6FBF7'),
@@ -296,7 +298,7 @@ class AgronomyPdfReportService {
                   ),
                 ),
               ),
-              pw.SizedBox(height: 16),
+              pw.SizedBox(height: 10),
             ],
 
             // ── Section 1: Identified Species Breakdown (1 Crop Name & 1 Weed Name) ──
@@ -315,7 +317,7 @@ class AgronomyPdfReportService {
               headerDecoration: pw.BoxDecoration(color: PdfColor.fromHex('#144D27')),
               oddRowDecoration: pw.BoxDecoration(color: PdfColor.fromHex('#F8FCF9')),
               cellStyle: pw.TextStyle(fontSize: 8.5, color: PdfColor.fromHex('#1A1A1A')),
-              cellPadding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              cellPadding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 5),
               headers: ['Species / Target', 'Category', 'Confidence', 'Risk Assessment'],
               data: [
                 // 1 Crop Name
@@ -338,7 +340,7 @@ class AgronomyPdfReportService {
                 ],
               ],
             ),
-            pw.SizedBox(height: 16),
+            pw.SizedBox(height: 10),
 
             // ── Section 2: Recommended Herbicide Prescription ──
             pw.Text(
@@ -356,7 +358,7 @@ class AgronomyPdfReportService {
               headerDecoration: pw.BoxDecoration(color: PdfColor.fromHex('#C63B14')),
               oddRowDecoration: pw.BoxDecoration(color: PdfColor.fromHex('#FFF9F7')),
               cellStyle: pw.TextStyle(fontSize: 8.5, color: PdfColor.fromHex('#1A1A1A')),
-              cellPadding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              cellPadding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 5),
               headers: ['Target Weed', 'Prescribed Chemical', 'Standard Dosage', 'Application Method'],
               data: [
                 if (hasWeeds) ...[
@@ -374,11 +376,11 @@ class AgronomyPdfReportService {
                 ],
               ],
             ),
-            pw.SizedBox(height: 16),
+            pw.SizedBox(height: 10),
 
             // ── Section 3: Mandatory Agronomy Guidelines (Native PDF Dot Badges - No X Marks) ──
             pw.Container(
-              padding: const pw.EdgeInsets.all(12),
+              padding: const pw.EdgeInsets.all(10),
               decoration: pw.BoxDecoration(
                 color: PdfColor.fromHex('#FFFDE7'),
                 borderRadius: const pw.BorderRadius.all(pw.Radius.circular(6)),
@@ -418,11 +420,11 @@ class AgronomyPdfReportService {
                 ],
               ),
             ),
-            pw.SizedBox(height: 16),
+            pw.Spacer(),
 
             // ── Footer ──
             pw.Divider(color: PdfColor.fromHex('#D5E3D8'), thickness: 0.8),
-            pw.SizedBox(height: 5),
+            pw.SizedBox(height: 4),
             pw.Row(
               mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
               children: [
@@ -432,7 +434,8 @@ class AgronomyPdfReportService {
                     style: pw.TextStyle(fontSize: 7.5, color: PdfColor.fromHex('#144D27'), fontWeight: pw.FontWeight.bold)),
               ],
             ),
-          ];
+            ],
+          );
         },
       ),
     );

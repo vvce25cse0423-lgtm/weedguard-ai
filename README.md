@@ -66,7 +66,10 @@ Instead of applying uniform, wasteful chemical blanket sprays across whole field
 ### 🌿 1. AI Weed Vision & Sequential Zone Allocation
 - **Computer Vision Detection:** Real-time multi-weed detection with bounding box annotations and confidence ratings.
 - **Smart Sequential Zone Assignment:** The first scan in a field is designated **Zone A**, subsequent scans of the same field or crop become **Zone B**, **Zone C**, etc., preserving zone integrity upon re-analysis.
-- **Uploaded Image Background Zone Map:** "View Field Zones" displays the actual captured scan photo as the background, overlaid with priority zone boundaries and an isolated zone-wise summary.
+- **Visual Overlay & Dynamic Crop Icons:** Color-coded CV corner-bracket detection overlays (`Crop` in green, `Weed` in red) with collision-free labels, plus crop-specific realistic icons across Add Field, Field Cards, Field Detail, and Analysis Results.
+- **Single-Page Agronomy PDF Reports:** Crisp 1-page shareable PDF reports with EXIF-oriented high-res scan snapshots, species breakdown, herbicide prescriptions, and KVK safety guidelines.
+- **Smart Crop/Weed/Weather Spray Alerts:** Dashboard spray-window monitor combining crop sensitivity, detected weeds, GPS location, and live OpenWeatherMap 3-hour forecasts to trigger system and in-app notifications.
+- **Natural Voice Assistant & Multilingual UI:** Shared `NaturalTtsHelper` neural/network TTS voice across Voice Chat, Text Chat, and Analysis Result Read Aloud, with native localized UI in Kannada, Hindi, and English.
 
 ### 🗺️ 2. Total Priority Zones Farmland Sketch
 - **Farmland Visual Parcel Sketch:** Accessible directly from the crop field folder, showing a layout grid of all scanned images recorded for that field.
@@ -210,7 +213,8 @@ weedguard-fixed/
 ├── test/                      # Unit & widget test suites
 ├── .github/
 │   └── workflows/
-│       └── android_build.yml  # GitHub Actions automated release APK build pipeline
+│       ├── android_build.yml  # GitHub Actions automated release APK build pipeline
+│       └── create_release.yml # Automated GitHub Release + APK attachment workflow
 ├── pubspec.yaml               # Package dependencies and asset manifests
 └── README.md                  # Project documentation
 ```
@@ -279,8 +283,9 @@ This project is licensed under the **MIT License**. See the `LICENSE` file for d
 | Field | Details |
 | :--- | :--- |
 | **Developer** | **Nitin Mahadev** |
-| **Team Name** | **Root Access** |
-| **Event** | **Hacksprint 1.0** |
+| **Team Name** | **InnovX** |
+| **Event** | **MakeForMysuru** |
+| **Version** | **V1.0** |
 | **GitHub** | [vvce25cse0423-lgtm](https://github.com/vvce25cse0423-lgtm) |
 | **Repository** | [https://github.com/vvce25cse0423-lgtm/weedguard-ai](https://github.com/vvce25cse0423-lgtm/weedguard-ai) |
 
