@@ -331,8 +331,9 @@ class _AnalysisResultsScreenState extends State<_AnalysisResultsScreen> {
                     child: _DetectedWeedTypes(result: widget.result),
                   ),
                   const SizedBox(height: 20),
-                  if (widget.result.weedCount > 0) ...[
-                    // Herbicide recommendations
+                  if (widget.result.weedCount > 0 ||
+                      widget.result.detections.any((d) => !d.isCrop)) ...[
+                    // Herbicide recommendations & product buying links
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
                       child: _HerbicideRecommendations(result: widget.result),
@@ -343,7 +344,10 @@ class _AnalysisResultsScreenState extends State<_AnalysisResultsScreen> {
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 16),
                       child: RoiSavingsCard(
-                        weedCount: widget.result.weedCount,
+                        weedCount: math.max(
+                          widget.result.weedCount,
+                          widget.result.detections.where((d) => !d.isCrop).length,
+                        ),
                         averageConfidence: widget.result.averageConfidence,
                       ),
                     ),
@@ -366,14 +370,21 @@ class _AnalysisResultsScreenState extends State<_AnalysisResultsScreen> {
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 16),
                       child: ResistanceTrackerWidget(
-                        baselineWeedCount: widget.result.weedCount + 8,
-                        currentWeedCount: widget.result.weedCount,
+                        baselineWeedCount: math.max(
+                              widget.result.weedCount,
+                              widget.result.detections.where((d) => !d.isCrop).length,
+                            ) +
+                            8,
+                        currentWeedCount: math.max(
+                          widget.result.weedCount,
+                          widget.result.detections.where((d) => !d.isCrop).length,
+                        ),
                       ),
                     ),
                     const SizedBox(height: 24),
                   ] else ...[
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                       child: Container(
                         padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(
@@ -414,6 +425,19 @@ class _AnalysisResultsScreenState extends State<_AnalysisResultsScreen> {
                         ),
                       ),
                     ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: RoiSavingsCard(
+                        weedCount: 0,
+                        averageConfidence: widget.result.averageConfidence,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 16),
+                      child: OrganicManagementCard(weeds: []),
+                    ),
+                    const SizedBox(height: 24),
                   ],
                 ],
               ),
@@ -1178,8 +1202,16 @@ class _HerbicideRecommendations extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (result.weedCount <= 0) return const SizedBox.shrink();
-    final weeds = result.detections.where((d) => !_isDetectionCrop(d)).toList();
+    var weeds = result.detections.where((d) => !_isDetectionCrop(d)).toList();
+    if (weeds.isEmpty && result.weedCount > 0) {
+      weeds = [
+        const WeedDetection(
+          label: 'Mixed Field Weeds',
+          confidence: 0.85,
+          isCrop: false,
+        ),
+      ];
+    }
     if (weeds.isEmpty) return const SizedBox.shrink();
 
     // Unique weed names
