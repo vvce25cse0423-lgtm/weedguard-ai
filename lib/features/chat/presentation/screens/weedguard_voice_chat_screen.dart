@@ -1172,6 +1172,23 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
                       '${items.length} msgs',
                       style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
                     ),
+                    if (items.isNotEmpty) ...[
+                      const SizedBox(width: 6),
+                      IconButton(
+                        tooltip: 'Clear history',
+                        icon: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent, size: 20),
+                        onPressed: () async {
+                          final prefs = await SharedPreferences.getInstance();
+                          await prefs.remove('weedguard_chat_history_v1');
+                          if (mounted) {
+                            setState(() => _conversationHistory.clear());
+                          }
+                          if (ctx.mounted) {
+                            Navigator.of(ctx).pop();
+                          }
+                        },
+                      ),
+                    ],
                   ],
                 ),
                 const SizedBox(height: 12),
@@ -1507,11 +1524,12 @@ class _WeedGuardVoiceChatScreenState extends State<WeedGuardVoiceChatScreen>
                         label: 'Replay',
                         onTap: _aiResponseText.isNotEmpty ? _replayLastResponse : null,
                       ),
-                      _buildActionPill(
-                        icon: Icons.history_rounded,
-                        label: 'History (${_conversationHistory.length})',
-                        onTap: _showTranscriptHistorySheet,
-                      ),
+                      if (_conversationHistory.isNotEmpty)
+                        _buildActionPill(
+                          icon: Icons.history_rounded,
+                          label: 'History (${_conversationHistory.length})',
+                          onTap: _showTranscriptHistorySheet,
+                        ),
                       _buildActionPill(
                         icon: _autoListenAfterSpeech
                             ? Icons.hearing_rounded

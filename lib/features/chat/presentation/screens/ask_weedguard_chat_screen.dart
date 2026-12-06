@@ -638,6 +638,9 @@ class _AskWeedGuardChatScreenState extends ConsumerState<AskWeedGuardChatScreen>
                       onPressed: () async {
                         await prefs.remove('weedguard_chat_history_v1');
                         setSheetState(() => history.clear());
+                        if (mounted) {
+                          setState(() => _messages.clear());
+                        }
                       },
                     ),
                 ],
@@ -707,7 +710,14 @@ class _AskWeedGuardChatScreenState extends ConsumerState<AskWeedGuardChatScreen>
                               icon: const Icon(Icons.delete_outline, size: 20, color: Colors.grey),
                               onPressed: () async {
                                 history.removeAt(index);
-                                await prefs.setString('weedguard_chat_history_v1', jsonEncode(history));
+                                if (history.isEmpty) {
+                                  await prefs.remove('weedguard_chat_history_v1');
+                                  if (mounted) {
+                                    setState(() => _messages.clear());
+                                  }
+                                } else {
+                                  await prefs.setString('weedguard_chat_history_v1', jsonEncode(history));
+                                }
                                 setSheetState(() {});
                               },
                             ),
